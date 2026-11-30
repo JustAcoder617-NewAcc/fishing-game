@@ -5,8 +5,6 @@ import { apiPost, ApiError } from "@/lib/api";
 import { setGame, getGame } from "@/game/store";
 import type { ActionResult, CastData, HookData, ResolveData, MinigameTick } from "@/types/game";
 
-const API = "/api";
-
 function playerIdKey() {
   let id = localStorage.getItem("seis_ilhas_player");
   if (!id) {
@@ -17,7 +15,7 @@ function playerIdKey() {
 }
 
 async function act<D = unknown>(path: string, body: Record<string, unknown> = {}): Promise<ActionResult<D>> {
-  const res = await apiPost<ActionResult<D>>(API + path, { player_id: playerIdKey(), ...body });
+  const res = await apiPost<ActionResult<D>>(path, { player_id: playerIdKey(), ...body });
   setGame({ player: res.player });
   for (const n of res.notes) toast(n.title, { description: n.message });
   return res;
@@ -112,7 +110,7 @@ export default function Game() {
       await act("/player/init", { player_id: id });
       setStage("hud");
     } catch (e: any) {
-      toast.error("Falha ao conectar ao servidor. Suba o backend em :8001 com MongoDB.");
+      toast.error("Falha ao conectar ao servidor. Suba o backend em :8000 com MongoDB.");
     }
   };
 
@@ -232,7 +230,7 @@ export default function Game() {
           <input defaultValue={playerIdKey()} className="px-3 py-2 rounded bg-[#0b1a2c] border border-[#1f3a5c] text-white focus:outline-none focus:border-[#38bdf8]" />
           <button onClick={init} className="px-5 py-2 rounded bg-[#16a34a] text-white hover:bg-[#15803d]">Entrar / Iniciar</button>
         </div>
-        <p className="text-xs text-white/40">Backend: http://localhost:8001 (localhost, modo teste)</p>
+        <p className="text-xs text-white/40">Backend: http://localhost:8000 (localhost, modo teste)</p>
       </div>
     );
   }

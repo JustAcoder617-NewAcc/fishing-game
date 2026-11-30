@@ -73,7 +73,7 @@ Observação: `index.html` referencia `/favicon.svg`, `/favicon.ico`, `/favicon-
 > "AGENT: do NOT modify addopts; keep exactly `-n 2 --dist loadscope`..."
 
 **Implicação:** não alterar `addopts`. Serial é `-n 0` (nunca `-p no:xdist`). Testes batem no uvicorn
-vivo (`http://localhost:8001`).
+vivo (`http://localhost:8000`).
 
 ### 2.5 `backend/tests/conftest.py:1-5`
 Fixtures pré-montadas (`client`, `aclient`, `api_url`) apontando para o backend vivo.
@@ -251,7 +251,7 @@ game/routers/game.py                      : MISSING NAME 'fishing_difficulty_con
 # backend
 cd backend && python -c 'import server'          # sanidade de import
 cd backend && pytest                              # usa addopts -n 2 --dist loadscope
-cd backend && uvicorn server:app --host 0.0.0.0 --port 8001 --reload
+cd backend && uvicorn server:app --host 0.0.0.0 --port 8000 --reload
 
 # frontend
 cd frontend && yarn dev                           # http://localhost:3000

@@ -1,224 +1,237 @@
 import { useRef, useEffect, useState, useCallback } from "react";
 import * as THREE from "three";
-import { apiPost, ApiError } from "@/lib/api";
-import { setGame, getGame } from "@/game/store";
+import { apiPost } from "@/lib/api";
+import { setGame, useGame } from "@/game/store";
 import { toast } from "sonner";
+import { makeCharacter, makeRod } from "@/game/engine/models";
 import type { ActionResult, CastData, HookData, ResolveData, MinigameTick } from "@/types/game";
 
-const API = "/api";
+const PLAYER_SPEED = 4;
+const ROD_COLOR = "#8b4513";
+const INTERACT_DIST = 4;
+
+function playerIdKey(): string {
+  let id = localStorage.getItem("seis_ilhas_player");
+  if (!id) {
+    id = `p_${crypto.randomUUID().replace(/-/g, "").slice(0, 20)}`;
+    localStorage.setItem("seis_ilhas_player", id);
+  }
+  return id;
+}
 
 async function act<D = unknown>(path: string, body: Record<string, unknown> = {}): Promise<ActionResult<D>> {
-  const res = await apiPost<ActionResult<D>>(API + path, { player_id: playerIdKey(), ...body });
+  const res = await apiPost<ActionResult<D>>(path, { player_id: playerIdKey(), ...body });
   setGame({ player: res.player });
   for (const n of res.notes) toast(n.title, { description: n.message });
   return res;
 }
-
-const PLAYER_SPEED = 4;
-const ROD_COLOR = "#8b4513";
 
 export default function Game3D() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [playerId, setPlayerId] = useState<string>("");
   const [connected, setConnected] = useState(false);
   const [status, setStatus] = useState<"idle" | "casting" | "waiting" | "biting" | "minigame" | "result">("idle");
+  const [firstPerson, setFirstPerson] = useState(false);
+  const [cameraDistance, setCameraDistance] = useState(6);
   const [castData, setCastData] = useState<CastData | null>(null);
   const [hookData, setHookData] = useState<HookData | null>(null);
   const [result, setResult] = useState<{ caught: boolean; item?: any; xp?: number; message: string } | null>(null);
   const [shakeCount, setShakeCount] = useState(0);
   const [countdown, setCountdown] = useState(0);
-  const [firstPerson, setFirstPerson] = useState(false);
+  const [interactPrompt, setInteractPrompt] = useState<string | null>(null);
 
-  // Minigame overlay state
   const [mg, setMg] = useState<{
     bar: number; fish: number; barVel: number; fishTarget: number;
-    progress: number; t: number; done: boolean; log: MinigameTick[]; diff: any;
+    progress: number; t: number; done: boolean; holding: boolean;
+    log: MinigameTick[]; diff: any;
   } | null>(null);
-  // Three objects
+
   const sceneRef = useRef<THREE.Scene | null>(null);
   const cameraRef = useRef<THREE.Camera | null>(null);
   const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
   const playerRef = useRef<THREE.Group | null>(null);
   const rodRef = useRef<THREE.Group | null>(null);
-  const handRef = useRef<THREE.Object3D | null>(null);
   const lineRef = useRef<THREE.Line | null>(null);
+  const waterRef = useRef<THREE.Mesh | null>(null);
+  const npcRef = useRef<THREE.Group | null>(null);
   const keys = useRef<Record<string, boolean>>({});
   const pointerLocked = useRef(false);
   const yaw = useRef(0);
   const pitch = useRef(0);
 
-  const playerIdKey = useCallback(() => {
-    let id = localStorage.getItem("seis_ilhas_player");
-    if (!id) {
-      id = `p_${crypto.randomUUID().replace(/-/g, "").slice(0, 20)}`;
-      localStorage.setItem("seis_ilhas_player", id);
-    }
-    return id;
-  }, []);
+  const player = useGame((s) => s.player);
+  const world = useGame((s) => s.world);
 
   const initPlayer = useCallback(async () => {
     const id = playerIdKey();
     setPlayerId(id);
     localStorage.setItem("seis_ilhas_started", "1");
     try {
-      await apiAct("/player/init", { player_id: id });
+      await act("/player/init", { player_id: id });
       setConnected(true);
     } catch (e: any) {
-      toast.error("Backend não alcançado em http://localhost:8001. Suba o servidor com MongoDB.");
+      toast.error("Backend não alcançado em http://localhost:8000. Suba o servidor com MongoDB.");
     }
-  }, [playerIdKey, apiAct]);
+  }, []);
+
+  const raycaster = new THREE.Raycaster();
+  const mouse = new THREE.Vector2();
 
   // ---------- Three.js setup ----------
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x87ceeb);
-    scene.fog = new THREE.Fog(0x87ceeb, 20, 120);
 
-    const camera = new THREE.PerspectiveCamera(60, canvas.clientWidth / canvas.clientHeight, 0.1, 200);
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x0b1a2c);
+    scene.fog = new THREE.Fog(0x0b1a2c, 25, 140);
+
+    const camera = new THREE.PerspectiveCamera(60, canvas.clientWidth / canvas.clientHeight, 0.1, 300);
     camera.position.set(0, 2, 6);
 
     const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
     renderer.setSize(canvas.clientWidth, canvas.clientHeight);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
 
-    const ambient = new THREE.AmbientLight(0xffffff, 0.6);
+    const ambient = new THREE.AmbientLight(0xffffff, 0.5);
     scene.add(ambient);
-    const sun = new THREE.DirectionalLight(0xffffff, 0.8);
-    sun.position.set(30, 60, 30);
+    const sun = new THREE.DirectionalLight(0xffffff, 0.9);
+    sun.position.set(40, 80, 40);
+    sun.castShadow = true;
     scene.add(sun);
 
-    // Água
-    const water = new THREE.Mesh(
-      new THREE.PlaneGeometry(200, 200),
-      new THREE.MeshStandardMaterial({ color: 0x1e5a8a, roughness: 0.8, metalness: 0.1 })
-    );
-    water.rotation.x = -Math.PI / 2;
+    // Água com animação de vértices (ondas)
+    const waterGeo = new THREE.PlaneGeometry(400, 400, 64, 64);
+    waterGeo.rotateX(-Math.PI / 2);
+    const waterMat = new THREE.MeshStandardMaterial({
+      color: 0x1e5a8a, roughness: 0.4, metalness: 0.1, flatShading: true,
+    });
+    const water = new THREE.Mesh(waterGeo, waterMat);
     water.position.y = 0;
+    water.receiveShadow = true;
     scene.add(water);
+    waterRef.current = water;
 
-    // Areia da Ilha da Amizade
+    // Areia da ilha
     const sand = new THREE.Mesh(
-      new THREE.CircleGeometry(22, 32),
-      new THREE.MeshStandardMaterial({ color: 0xd4a373, roughness: 1 })
+      new THREE.CircleGeometry(26, 64),
+      new THREE.MeshStandardMaterial({ color: 0xe6d2b5, roughness: 1 })
     );
     sand.rotation.x = -Math.PI / 2;
-    sand.position.y = 0.01;
+    sand.position.y = 0.02;
+    sand.receiveShadow = true;
     scene.add(sand);
 
-    // Grama da ilha
+    // Grama central
     const grass = new THREE.Mesh(
-      new THREE.CircleGeometry(18, 32),
-      new THREE.MeshStandardMaterial({ color: 0x3a8a3a, roughness: 1 })
+      new THREE.CircleGeometry(16, 64),
+      new THREE.MeshStandardMaterial({ color: 0x4a8a3a, roughness: 1 })
     );
     grass.rotation.x = -Math.PI / 2;
-    grass.position.y = 0.02;
+    grass.position.y = 0.03;
+    grass.receiveShadow = true;
     scene.add(grass);
 
-    // Palminha / decoração da ilha
-    for (let i = 0; i < 12; i++) {
+    // Árvores decorativas
+    for (let i = 0; i < 14; i++) {
       const ang = Math.random() * Math.PI * 2;
-      const r = 6 + Math.random() * 10;
+      const r = 7 + Math.random() * 14;
       const trunk = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.25, 0.35, 2.5, 8),
+        new THREE.CylinderGeometry(0.28, 0.38, 3, 8),
         new THREE.MeshStandardMaterial({ color: 0x5d4037 })
       );
-      trunk.position.set(Math.cos(ang) * r, 1.25, Math.sin(ang) * r);
+      trunk.position.set(Math.cos(ang) * r, 1.5, Math.sin(ang) * r);
+      trunk.castShadow = true;
+      trunk.receiveShadow = true;
       scene.add(trunk);
       const leaves = new THREE.Mesh(
-        new THREE.ConeGeometry(1.4, 2.2, 8),
+        new THREE.ConeGeometry(1.6, 3.2, 8),
         new THREE.MeshStandardMaterial({ color: 0x1b5e20 })
       );
-      leaves.position.set(Math.cos(ang) * r, 3.4, Math.sin(ang) * r);
+      leaves.position.set(Math.cos(ang) * r, 3.6, Math.sin(ang) * r);
+      leaves.castShadow = true;
+      leaves.receiveShadow = true;
       scene.add(leaves);
     }
 
     // Marco de spawn da ilha
     const marker = new THREE.Mesh(
-      new THREE.BoxGeometry(1, 2, 1),
+      new THREE.BoxGeometry(1.2, 2.4, 1.2),
       new THREE.MeshStandardMaterial({ color: 0xffd54f })
     );
-    marker.position.set(0, 1, 0);
+    marker.position.set(0, 1.2, 0);
+    marker.castShadow = true;
+    marker.receiveShadow = true;
     scene.add(marker);
 
-    // Personagem (pescador bloco + vara)
-    const player = new THREE.Group();
-    scene.add(player);
+    // NPC Arquiteto (perto da doca)
+    const npc = makeCharacter("#1e3a5f", "#b8860b");
+    npc.position.set(-6, 0, 8);
+    npc.castShadow = true;
+    npc.receiveShadow = true;
+    scene.add(npc);
+    npcRef.current = npc;
+
+    const npcLabel = new THREE.Mesh(
+      new THREE.BoxGeometry(2.2, 0.35, 0.12),
+      new THREE.MeshBasicMaterial({ color: 0xffd54f })
+    );
+    npcLabel.position.set(0, 4.2, 0);
+    npc.add(npcLabel);
+
+    // Personagem (jogador)
+    const player = makeCharacter("#e0b48a", "#166534");
     player.position.set(0, 0.6, 4);
+    player.castShadow = true;
+    player.receiveShadow = true;
+    scene.add(player);
+    playerRef.current = player;
 
-    const skin = new THREE.MeshStandardMaterial({ color: 0xe0b48a });
-    const shirt = new THREE.MeshStandardMaterial({ color: 0x166534 });
-    const pants = new THREE.MeshStandardMaterial({ color: 0x1e3a5f });
-
-    const legs = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.9, 0.35), pants);
-    legs.position.set(-0.22, 0.05, 0);
-    player.add(legs);
-    const legs2 = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.9, 0.35), pants);
-    legs2.position.set(0.22, 0.05, 0);
-    player.add(legs2);
-
-    const body = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.7, 0.35), shirt);
-    body.position.set(0, 0.75, 0);
-    player.add(body);
-
-    const head = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.45, 0.45), skin);
-    head.position.set(0, 1.25, 0);
-    player.add(head);
-
-    const hat = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.5, 0.55, 0.18, 12),
-      new THREE.MeshStandardMaterial({ color: 0xb8860b })
-    );
-    hat.position.set(0, 1.48, 0);
-    player.add(hat);
-
-    // Mão direita (âncora da vara)
     const hand = new THREE.Object3D();
-    hand.position.set(0.32, 0.75, 0.18);
+    hand.position.set(0.45, 0.9, 0.2);
     player.add(hand);
-    handRef.current = hand;
 
-    // Vara de pesca
-    const rod = new THREE.Group();
-    const stick = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.03, 0.06, 3.2, 8),
-      new THREE.MeshStandardMaterial({ color: ROD_COLOR })
-    );
-    stick.position.y = -1.6;
-    stick.rotation.z = Math.PI / 2;
-    rod.add(stick);
-    const tip = new THREE.Object3D();
-    tip.name = "tip";
-    tip.position.set(0, -3.2, 0);
-    rod.add(tip);
-    rod.position.set(0.32, 0.75, 0.18);
-    rod.rotation.z = -0.5;
-    rod.rotation.x = 0.2;
+    const rod = makeRod(ROD_COLOR);
+    rod.position.set(0.45, 0.9, 0.2);
+    rod.rotation.z = -0.8;
     player.add(rod);
     rodRef.current = rod;
 
-    const lineGeom = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, -3.2, 0), new THREE.Vector3(0, -3.2, -6)]);
+    const tip = rod.children.find((c) => (c as THREE.Object3D).name === "tip") as THREE.Object3D;
+    const lineGeom = new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 0, -6)
+    ]);
     const line = new THREE.Line(lineGeom, new THREE.LineBasicMaterial({ color: 0xe0e0e0 }));
-    rod.add(line);
+    if (tip) tip.add(line);
     lineRef.current = line;
 
     sceneRef.current = scene;
     cameraRef.current = camera;
     rendererRef.current = renderer;
-    playerRef.current = player;
 
-    // Controle de pointer lock (clique para mirar)
+    // ---------- Input ----------
     canvas.addEventListener("click", () => {
-      canvas.requestPointerLock();
+      if (document.pointerLockElement !== canvas) {
+        canvas.requestPointerLock();
+      }
     });
     document.addEventListener("pointerlockchange", () => {
       pointerLocked.current = !!document.pointerLockElement;
     });
 
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      setCameraDistance((d) => Math.max(3, Math.min(14, d - e.deltaY * 0.02)));
+    };
+    canvas.addEventListener("wheel", onWheel, { passive: false });
+
     const onKeyDown = (e: KeyboardEvent) => {
       keys.current[e.code] = true;
       if (e.key === "v" || e.key === "V") setFirstPerson((f) => !f);
+      if ((e.key === "e" || e.key === "E") && interactPrompt) {
+        void initPlayer();
+      }
       if ((e.key === " " || e.code === "Space") && status === "waiting") {
         void doShake();
       }
@@ -232,9 +245,26 @@ export default function Game3D() {
       pitch.current -= e.movementY * 0.002;
       pitch.current = Math.max(-Math.PI / 2 + 0.05, Math.min(Math.PI / 2 - 0.05, pitch.current));
     };
+    const onClick = (e: MouseEvent) => {
+      if (!pointerLocked.current || status !== "idle") return;
+      // Raycast na água para lançar a vara
+      mouse.x = (e.clientX / window.innerWidth) * 2 - 1;
+      mouse.y = -(e.clientY / window.innerHeight) * 2 + 1;
+      raycaster.setFromCamera(mouse, camera);
+      const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+      const target = new THREE.Vector3();
+      raycaster.ray.intersectPlane(plane, target);
+      if (target) {
+        const dist = Math.sqrt(target.x * target.x + target.z * target.z);
+        if (dist < 60) {
+          void doCast(target.x, target.z);
+        }
+      }
+    };
     window.addEventListener("keydown", onKeyDown);
     window.addEventListener("keyup", onKeyUp);
     window.addEventListener("mousemove", onMouseMove);
+    canvas.addEventListener("click", onClick);
 
     const resize = () => {
       if (!canvas || !camera || !renderer) return;
@@ -244,14 +274,26 @@ export default function Game3D() {
     };
     window.addEventListener("resize", resize);
 
-    // Loop principal
+    // ---------- Loop ----------
     let last = performance.now();
     const loop = (now: number) => {
       const dt = Math.min((now - last) / 1000, 0.05);
       last = now;
 
-      if (player && camera) {
-        // Movimento WASD/setas relativos à câmera (terceira pessoa) ou à vista (primeira)
+      // Animar água
+      if (waterRef.current) {
+        const time = now / 1000;
+        const posAttr = waterRef.current.geometry.attributes.position;
+        for (let i = 0; i < posAttr.count; i++) {
+          const x = posAttr.getX(i);
+          const z = posAttr.getZ(i);
+          posAttr.setY(i, 0.3 * Math.sin(x * 0.8 + time * 2) + 0.2 * Math.cos(z * 0.6 + time * 1.5));
+        }
+        posAttr.needsUpdate = true;
+        waterRef.current.geometry.computeVertexNormals();
+      }
+
+      if (playerRef.current && cameraRef.current) {
         const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(new THREE.Quaternion().setFromEuler(new THREE.Euler(0, yaw.current, 0, "YXZ")));
         const right = new THREE.Vector3(1, 0, 0).applyQuaternion(new THREE.Quaternion().setFromEuler(new THREE.Euler(0, yaw.current, 0, "YXZ")));
         forward.y = 0; right.y = 0;
@@ -265,33 +307,40 @@ export default function Game3D() {
 
         const len = Math.sqrt(dx * dx + dz * dz);
         if (len > 0) { dx /= len; dz /= len; }
-        player.position.x += dx * PLAYER_SPEED * dt;
-        player.position.z += dz * PLAYER_SPEED * dt;
-        player.position.y = 0.6;
-        player.rotation.y = yaw.current;
+        const p = playerRef.current;
+        p.position.x += dx * PLAYER_SPEED * dt;
+        p.position.z += dz * PLAYER_SPEED * dt;
+        p.position.y = 0.6;
+        p.rotation.y = yaw.current;
 
-        // Câmera terceira pessoa atrás do personagem
-        if (!firstPerson) {
-          const camOffset = new THREE.Vector3(0, 1.6, 5).applyQuaternion(new THREE.Quaternion().setFromEuler(new THREE.Euler(0, yaw.current, 0, "YXZ")));
-          camera.position.copy(player.position).add(camOffset);
-          camera.lookAt(player.position.clone().add(new THREE.Vector3(0, 1, 0)));
-        } else {
-          // Primeira pessoa: câmera na cabeça
-          const eye = player.position.clone().add(new THREE.Vector3(0, 1.15, 0));
-          camera.position.copy(eye);
-          camera.rotation.order = "YXZ";
-          camera.rotation.set(pitch.current, yaw.current, 0);
+        // Proximidade NPC
+        if (npcRef.current) {
+          const d = p.position.distanceTo(npcRef.current.position);
+          setInteractPrompt(d < INTERACT_DIST ? "[E] Falar com o Arquiteto (Barco)" : null);
         }
 
-        // Animação de andar simples
+        // Câmera
+        if (!firstPerson) {
+          const camOffset = new THREE.Vector3(0, 1.6, cameraDistance).applyQuaternion(new THREE.Quaternion().setFromEuler(new THREE.Euler(0, yaw.current, 0, "YXZ")));
+          cameraRef.current.position.copy(p.position).add(camOffset);
+          cameraRef.current.lookAt(p.position.clone().add(new THREE.Vector3(0, 1, 0)));
+        } else {
+          const eye = p.position.clone().add(new THREE.Vector3(0, 1.15, 0));
+          cameraRef.current.position.copy(eye);
+          cameraRef.current.rotation.order = "YXZ";
+          cameraRef.current.rotation.set(pitch.current, yaw.current, 0);
+        }
+
         const walk = (Math.abs(dx) + Math.abs(dz)) > 0.01;
+        const legs = p.children[0] as THREE.Mesh;
+        const legs2 = p.children[1] as THREE.Mesh;
         if (walk) {
           const t = now / 300;
-          legs.position.y = 0.05 + Math.sin(t) * 0.04;
-          legs2.position.y = 0.05 + Math.sin(t + Math.PI) * 0.04;
+          legs.position.y = 0.6 + Math.sin(t) * 0.05;
+          legs2.position.y = 0.6 + Math.sin(t + Math.PI) * 0.05;
         } else {
-          legs.position.y = 0.05;
-          legs2.position.y = 0.05;
+          legs.position.y = 0.6;
+          legs2.position.y = 0.6;
         }
       }
 
@@ -323,7 +372,8 @@ export default function Game3D() {
         const done = nprogress >= 1 || t > (mg.diff.max_seconds ?? 150) + 5;
         setMg({ ...mg, fish: nfish, fishTarget: nextTarget, bar: nbar, barVel, progress: nprogress, t, log: nlog, done });
       }
-      renderer.render(scene, camera);
+
+      rendererRef.current?.render(scene, camera);
       requestAnimationFrame(loop);
     };
     requestAnimationFrame(loop);
@@ -333,21 +383,22 @@ export default function Game3D() {
       window.removeEventListener("keyup", onKeyUp);
       window.removeEventListener("mousemove", onMouseMove);
       window.removeEventListener("resize", resize);
+      canvas.removeEventListener("wheel", onWheel);
+      canvas.removeEventListener("click", onClick);
       document.exitPointerLock();
       renderer.dispose();
     };
-  }, [status, playerId, apiAct]);
+  }, [status, playerId, act, initPlayer]);
 
   // ---------- Ações de pesca ----------
-  const doCast = async () => {
+  const doCast = async (x: number, z: number) => {
     if (!connected) return;
     try {
-      const res = await apiAct<CastData>("/fishing/cast", { x: 0, z: 74 });
+      const res = await act<CastData>("/fishing/cast", { x, z });
       setCastData(res.data);
       setShakeCount(0);
       setCountdown(Math.ceil(res.data.bite_delay));
       setStatus("casting");
-      const start = Date.now();
       const biteAt = Date.now() + res.data.bite_delay * 1000;
       const iv = setInterval(() => {
         const rem = Math.ceil((biteAt - Date.now()) / 1000);
@@ -362,7 +413,7 @@ export default function Game3D() {
   const doShake = async () => {
     if (!castData) return;
     try {
-      const res = await apiAct<{ shakes: number; bite_at: number; remaining: number }>("/fishing/shake", { cast_id: castData.cast_id });
+      const res = await act<{ shakes: number; bite_at: number; remaining: number }>("/fishing/shake", { cast_id: castData.cast_id });
       setShakeCount(res.data.shakes);
       const biteAt = res.data.bite_at * 1000;
       const iv = setInterval(() => {
@@ -378,12 +429,12 @@ export default function Game3D() {
   const doHook = async () => {
     if (!castData) return;
     try {
-      const res = await apiAct<HookData>("/fishing/hook", { cast_id: castData.cast_id });
+      const res = await act<HookData>("/fishing/hook", { cast_id: castData.cast_id });
       setHookData(res.data);
       setStatus("minigame");
       setMg({
         bar: 0.5, fish: 0.5, barVel: 0, fishTarget: 0.5,
-        progress: res.data.difficulty.start_progress, t: 0, done: false,
+        progress: res.data.difficulty.start_progress, t: 0, done: false, holding: false,
         log: [{ t: 0, bar: 0.5, fish: 0.5, progress: res.data.difficulty.start_progress, holding: false }],
         diff: res.data.difficulty,
       });
@@ -399,7 +450,7 @@ export default function Game3D() {
   const doResolve = async () => {
     if (!castData || !mg) return;
     try {
-      const res = await apiAct<ResolveData>("/fishing/resolve", { cast_id: castData.cast_id, log: mg.log });
+      const res = await act<ResolveData>("/fishing/resolve", { cast_id: castData.cast_id, log: mg.log });
       setStatus("result");
       setResult({
         caught: res.data.caught,
@@ -421,52 +472,62 @@ export default function Game3D() {
 
   const sellAll = async () => {
     try {
-      const res = await apiAct<{ earned: number }>("/sell");
+      const res = await act<{ earned: number }>("/sell");
       toast.success(`Vendeu tudo por ${res.data.earned} PR`);
     } catch (e: any) {
       toast.error(e?.body?.detail || "Falha ao vender");
     }
   };
 
-  const buy = async (category: string, itemId: string) => {
-    try {
-      await apiAct("/shop/buy", { category, item_id: itemId, qty: 1 });
-      toast.success("Comprado");
-    } catch (e: any) {
-      toast.error(e?.body?.detail || "Falha ao comprar");
-    }
-  };
-
-  const player = getGame().player;
-  const rarityColor: Record<string, string> = {
-    comum: "#94A3B8", incomum: "#22C55E", raro: "#0EA5E9", epico: "#A855F7",
-    lendario: "#F59E0B", mitico: "#EC4899", secreto: "#F43F5E",
-  };
+  const money = player?.money ?? 0;
+  const level = player?.level?.level ?? 1;
+  const xp = player?.level?.xp ?? 0;
+  const nextXp = player?.level?.next_level_xp ?? 100;
+  const islandName = world?.weather ? "Arquipélago" : "Mar Aberto";
 
   return (
     <div className="relative w-full h-screen bg-[#06121f] text-white overflow-hidden">
       <canvas ref={canvasRef} className="absolute inset-0 w-full h-full z-0" tabIndex={0} autoFocus />
-      <div className="absolute inset-0 z-10 flex flex-col justify-between p-6 pointer-events-none">
+
+      {/* ---------- HUD TOPO ---------- */}
+      <div className="absolute inset-0 z-20 pointer-events-none flex flex-col justify-between p-4">
         <div className="flex justify-between items-start pointer-events-auto">
-          <div className="p-3 rounded-xl bg-black/50 border border-white/10 backdrop-blur-sm">
+          <div className="p-3 rounded-xl bg-black/60 border border-white/10 backdrop-blur-sm">
             <div className="text-xs text-white/50 uppercase tracking-wider">Jogador</div>
             <div className="text-sm font-bold">{playerId}</div>
             <div className="text-xs text-white/50">{connected ? "Conectado ao servidor" : "Sem conexão"}</div>
-            <div className="text-xs text-white/50 mt-1">Nível {player?.level?.level ?? 1} · {player?.money ?? 0} PR</div>
+            <div className="text-xs text-white/50 mt-1">Nível {level} · {money} PR</div>
           </div>
-          <div className="text-xs text-white/50 pointer-events-auto mt-4">
-            WASD/Setas para mover · Clique para mirar · V = 1ª/3ª pessoa · Espaço = AGITAR
+          <div className="p-3 rounded-xl bg-black/60 border border-white/10 backdrop-blur-sm text-center">
+            <div className="text-xs text-white/50 uppercase tracking-wider">Localização</div>
+            <div className="text-sm font-bold">{islandName}</div>
+            <div className="text-xs text-white/50 mt-1">
+              {connected ? `Dia ${Math.floor((world?.server_time ?? 0) / 60)}` : "—"}
+            </div>
+          </div>
+          <div className="p-3 rounded-xl bg-black/60 border border-white/10 backdrop-blur-sm text-right">
+            <div className="text-xs text-white/50 uppercase tracking-wider">XP</div>
+            <div className="text-sm font-bold">{xp} / {nextXp}</div>
+            <div className="w-full bg-[#1f3a5c] h-1.5 mt-1 rounded overflow-hidden">
+              <div className="bg-[#38bdf8] h-full" style={{ width: `${Math.min(100, (xp / Math.max(1, nextXp)) * 100)}%` }} />
+            </div>
           </div>
         </div>
 
+        {/* ---------- HUD INFERIOR (Hotbar + Oxigênio + Status) ---------- */}
         <div className="flex justify-between items-end pointer-events-auto">
-          <div className="text-right">
-            <div className="text-xs text-white/40">Status</div>
-            <div className="text-sm font-bold capitalize">{status}</div>
-            {status === "casting" || status === "waiting" ? (
-              <div className="text-xs text-[#facc15] mt-1">{countdown}s até a mordida · {shakeCount} agitações</div>
-            ) : null}
+          <div className="flex items-end gap-3">
+            <div className="p-3 rounded-xl bg-black/60 border border-white/10 backdrop-blur-sm">
+              <div className="text-xs text-white/50 uppercase tracking-wider">Vara</div>
+              <div className="text-sm font-bold text-[#38bdf8]">{player?.rod_equipped ?? "inicial"}</div>
+              <div className="text-xs text-white/50 mt-1">Iscas: {player?.baits?.[player?.bait_equipped ?? "inicial"] ?? 0}</div>
+            </div>
+            <div className="p-3 rounded-xl bg-black/60 border border-white/10 backdrop-blur-sm">
+              <div className="text-xs text-white/50 uppercase tracking-wider">Totens</div>
+              <div className="text-sm font-bold text-[#f43f5e]">{player?.totems?.length ?? 0}</div>
+            </div>
           </div>
+
           <div className="flex gap-2">
             <button
               onClick={initPlayer}
@@ -481,86 +542,120 @@ export default function Game3D() {
             >
               {firstPerson ? "3ª Pessoa" : "1ª Pessoa"}
             </button>
+            <button onClick={sellAll} className="px-4 py-2 rounded bg-[#b45309] text-white text-sm hover:bg-[#92400e]">
+              Vender tudo
+            </button>
           </div>
         </div>
+
+        {/* Prompt de interação */}
+        {interactPrompt && (
+          <div className="absolute top-1/2 left-1/2 -translate-x-1/2 z-30 pointer-events-none">
+            <div className="px-4 py-2 rounded bg-[#f59e0b]/90 text-[#06121f] font-bold text-sm backdrop-blur-sm">
+              {interactPrompt}
+            </div>
+          </div>
+        )}
       </div>
 
-      {/* Botão AGITAR no mundo */}
-      {status === "casting" && castData && (
-        <div className="absolute bottom-1/4 left-1/2 -translate-x-1/2 z-20 pointer-events-auto">
-          <button
-            onClick={doShake}
-            className="px-8 py-4 rounded-full bg-[#ef4444] text-white text-2xl font-black shadow-[0_0_20px_rgba(239,68,68,0.8)] hover:scale-105 active:scale-95 border border-white/20"
-          >
-            AGITAR VARA
-          </button>
-          <div className="text-xs text-white/60 mt-2">Aperte Espaço ou clique no botão</div>
-        </div>
-      )}
-
-      {/* Fisgar */}
-      {status === "biting" && castData && (
-        <div className="absolute bottom-1/3 left-1/2 -translate-x-1/2 z-20 pointer-events-auto flex flex-col items-center gap-3">
-          <div className="text-2xl font-bold text-[#facc15]">🐏 O peixe fisgou!</div>
-          <button onClick={doHook} className="px-8 py-4 rounded-full bg-[#16a34a] text-white text-2xl font-black shadow-[0_0_20px_rgba(22,163,74,0.8)] hover:scale-105 active:scale-95 border border-white/20">
-            FISGAR AGORA
-          </button>
-          <div className="text-xs text-white/60">Janela de 3,5s — servidor decide o peixe</div>
-        </div>
-      )}
-
-      {/* Minigame 3D overlay */}
-      {status === "minigame" && mg && hookData && (
-        <div className="absolute inset-0 z-30 pointer-events-none flex flex-col items-center justify-center">
-          <div className="pointer-events-auto w-full max-w-md">
-            <div className="flex justify-between mb-2 text-sm text-white/80">
-              <span>{hookData.fish.name}</span>
-              <span>{Math.round(mg.progress * 100)}%</span>
-            </div>
-            <div className="w-full h-3 bg-[#112230] rounded-full mb-4 relative overflow-hidden border border-white/20">
-              <div className="h-full bg-[#f59e0b] rounded-full absolute top-0 bottom-0"
-                style={{ left: `${Math.max(0, mg.fishTarget - mg.diff.bar_width / 2) * 100}%`, width: `${mg.diff.bar_width * 100}%`, opacity: 0.6 }} />
-              <div className="h-full bg-white rounded-full absolute top-0 bottom-0 z-10"
-                style={{ left: `${mg.bar * 100}%`, width: "8%" }} />
-            </div>
-            <div className="flex gap-3 mb-4">
-              <button
-                onMouseDown={startHold}
-                onMouseUp={stopHold}
-                onMouseLeave={stopHold}
-                className="flex-1 py-3 rounded bg-[#16a34a] text-white font-bold hover:bg-[#15803d] active:scale-95"
-              >
-                SEGURAR BARRA
-              </button>
-              <button onClick={giveUp} className="px-6 py-3 rounded bg-[#b45309] text-white font-bold hover:bg-[#92400e]">
-                DESISTIR
-              </button>
-            </div>
-            <p className="text-xs text-white/50">O servidor replaya cada tick e decide se capturou.</p>
+      {/* ---------- Overlay mundo (casting/waiting/biting/minigame/result) ---------- */}
+      <div className="absolute inset-0 z-30 pointer-events-none flex flex-col justify-between p-6">
+        {status === "casting" && castData && (
+          <div className="absolute bottom-1/4 left-1/2 -translate-x-1/2 z-40 pointer-events-auto">
+            <button
+              onClick={doShake}
+              onMouseDown={startHold}
+              onMouseUp={stopHold}
+              onMouseLeave={stopHold}
+              className="px-10 py-5 rounded-full bg-[#ef4444] text-white text-3xl font-black shadow-[0_0_30px_rgba(239,68,68,0.9)] hover:scale-105 active:scale-95 border border-white/20"
+            >
+              AGITAR VARA
+            </button>
+            <div className="text-xs text-white/60 mt-3">Espaço ou clique para agitar · {shakeCount}x</div>
           </div>
-        </div>
-      )}
+        )}
+        {status === "waiting" && castData && (
+          <div className="absolute top-1/3 left-1/2 -translate-x-1/2 z-40 pointer-events-auto flex flex-col items-center">
+            <div className="text-xl font-bold text-[#38bdf8] mb-2">🎣 Linha na água</div>
+            <div className="text-3xl font-mono font-bold mb-4">{countdown}s até a mordida</div>
+            <div className="text-xs text-white/50">Clique na água para reposicionar o arremesso</div>
+          </div>
+        )}
+        {status === "biting" && castData && (
+          <div className="absolute bottom-1/3 left-1/2 -translate-x-1/2 z-40 pointer-events-auto flex flex-col items-center gap-3">
+            <div className="text-2xl font-bold text-[#facc15]">🐟 O peixe fisgou!</div>
+            <button
+              onClick={doHook}
+              className="px-10 py-5 rounded-full bg-[#16a34a] text-white text-3xl font-black shadow-[0_0_30px_rgba(22,163,74,0.9)] hover:scale-105 active:scale-95 border border-white/20"
+            >
+              FISGAR AGORA
+            </button>
+            <div className="text-xs text-white/60">Janela de 3,5s — servidor decide o peixe</div>
+          </div>
+        )}
+        {status === "minigame" && mg && hookData && (
+          <div className="absolute inset-0 z-50 pointer-events-none flex flex-col items-center justify-center">
+            <div className="pointer-events-auto w-full max-w-md">
+              <div className="flex justify-between mb-2 text-sm text-white/80">
+                <span>{hookData.fish.name}</span>
+                <span>{Math.round(mg.progress * 100)}%</span>
+              </div>
+              <div className="w-full h-4 bg-[#112230] rounded-full mb-4 relative overflow-hidden border border-white/20">
+                <div className="h-full bg-[#f59e0b] rounded-full absolute top-0 bottom-0"
+                  style={{ left: `${Math.max(0, mg.fishTarget - mg.diff.bar_width / 2) * 100}%`, width: `${mg.diff.bar_width * 100}%`, opacity: 0.6 }} />
+                <div className="h-full bg-white rounded-full absolute top-0 bottom-0 z-10"
+                  style={{ left: `${mg.bar * 100}%`, width: "8%" }} />
+              </div>
+              <div className="text-xs text-white/50 mb-4">Segure para levantar a barra sobre o peixe</div>
+              <div className="flex gap-3 mb-4">
+                <button
+                  onMouseDown={startHold}
+                  onMouseUp={stopHold}
+                  onMouseLeave={stopHold}
+                  className="flex-1 py-4 rounded bg-[#16a34a] text-white font-bold hover:bg-[#15803d] active:scale-95"
+                >
+                  SEGURAR BARRA
+                </button>
+                <button onClick={giveUp} className="px-6 py-4 rounded bg-[#b45309] text-white font-bold hover:bg-[#92400e]">
+                  DESISTIR
+                </button>
+              </div>
+              <p className="text-xs text-white/50">O servidor valida cada tick do seu minigame.</p>
+            </div>
+          </div>
+        )}
+        {result && status === "result" && (
+          <div className="absolute top-1/4 left-1/2 -translate-x-1/2 z-60 pointer-events-auto flex flex-col items-center gap-3 p-5 rounded-2xl bg-black/70 border border-white/20 backdrop-blur-sm">
+            {result.caught ? (
+              <>
+                <div className="text-3xl font-bold text-[#16a34a]">🎉 Capturado!</div>
+                <div className="text-xl">{result.item?.name}</div>
+                <div className="text-sm text-white/70">{result.item?.weight.toFixed(2)} kg · {result.item?.value} PR · +{result.xp} XP</div>
+              </>
+            ) : (
+              <>
+                <div className="text-3xl font-bold text-[#ef4444]">😞 Escapeu</div>
+                <div className="text-sm text-white/70">{result.message}</div>
+              </>
+            )}
+            <button
+              onClick={() => { setStatus("idle"); setResult(null); setHookData(null); setCastData(null); }}
+              className="px-8 py-3 rounded bg-[#38bdf8] text-[#06121f] font-bold hover:bg-[#7dd3fc]"
+            >
+              Pescar novamente
+            </button>
+          </div>
+        )}
+      </div>
 
-      {/* Resultado */}
-      {result && status === "result" && (
-        <div className="absolute top-1/4 left-1/2 -translate-x-1/2 z-40 pointer-events-auto flex flex-col items-center gap-3 p-4 rounded-2xl bg-black/60 border border-white/20 backdrop-blur-sm">
-          {result.caught ? (
-            <>
-              <div className="text-2xl font-bold text-[#16a34a]">🎉 Capturado!</div>
-              <div className="text-lg">{result.item?.name} ({result.item?.rarity})</div>
-              <div className="text-sm text-white/70">{result.item?.weight.toFixed(2)} kg · {result.item?.value} PR · +{result.xp} XP</div>
-            </>
-          ) : (
-            <>
-              <div className="text-2xl font-bold text-[#ef4444]">😞 Escapeu</div>
-              <div className="text-sm text-white/70">{result.message}</div>
-            </>
-          )}
-          <button
-            onClick={() => { setStatus("idle"); setResult(null); setHookData(null); setCastData(null); }}
-            className="px-6 py-2 rounded bg-[#38bdf8] text-[#06121f] font-bold hover:bg-[#7dd3fc]"
-          >
-            Pescar novamente
+      {/* Instruções de controle */}
+      {!connected && (
+        <div className="absolute inset-0 z-10 flex flex-col items-center justify-center text-white">
+          <h1 className="text-4xl font-bold mb-4">As Seis Ilhas</h1>
+          <p className="text-lg mb-8">Clique para mirar e capturar o mouse · WASD para mover · Scroll para zoom</p>
+          <p className="text-white/60">V = 1ª/3ª pessoa · E = interagir · Espaço = agitar</p>
+          <button onClick={initPlayer} className="px-8 py-3 rounded bg-[#16a34a] text-white font-bold hover:bg-[#15803d]">
+            Iniciar perfil
           </button>
         </div>
       )}
