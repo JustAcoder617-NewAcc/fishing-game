@@ -19,6 +19,7 @@ import uuid
 from game.config.fish_database import fish_for_island
 from game.config.equipment_database import ROD_BY_ID, BAIT_BY_ID
 from game.config.fishing_difficulty_config import MAX_MINIGAME_SECONDS, HOOK_WINDOW_SECONDS
+from game.config.event_config import event_applies_to
 from game.config.oxygen_config import layer_for_depth
 from game.config.rarity_config import RARITY_BY_ID
 from game.config.xp_config import LEGENDARY_BONUS_XP, EVENT_CATCH_BONUS_XP
@@ -42,7 +43,8 @@ def _context(player: dict, island: dict, x: float, z: float, world: dict) -> dic
     else:
         layer = 1 if island["id"] == "abismos" else 0
     habitat = island_service.habitat_at(island, x, z)
-    event = world["event"] if world["event"] and world["event"]["island"] == island["id"] else None
+    # Eventos globais (island=None) valem aqui também; eventos de ilha só na ilha deles.
+    event = world["event"] if event_applies_to(world["event"], island["id"]) else None
     rod = ROD_BY_ID[player["rod_equipped"]]
     bait = BAIT_BY_ID[player["bait_equipped"]]
     weather = world["weather"][island["id"]]
@@ -99,16 +101,19 @@ def hook(player: dict, cast_id: str, world: dict) -> dict:
     span = fish["max_weight"] - fish["min_weight"]
     weight = round(fish["min_weight"] + span * (_rng.random() ** 2.2), 2)  # pesados são mais raros
     mutation = mutation_system.roll_mutation(island, ctx["bait"], ctx["event"], _rng)
+    # Cor final da mutação; a Brilhante sorteia uma cor aleatória e ela é salva no peixe.
+    mutation_color = mutation_system.mutation_color(mutation, _rng) if mutation else None
     item = {
         "uid": next_uid(player), "fish_id": fish["id"], "name": mutation_system.display_name(fish["name"], mutation),
         "species_name": fish["name"], "island_id": island["id"], "rarity": fish["rarity"], "weight": weight,
-        "mutation": mutation, "value": P.fish_value(fish, weight, mutation), "caught_at": now,
+        "mutation": mutation, "mutation_color": mutation_color,
+        "value": P.fish_value(fish, weight, mutation), "caught_at": now,
         "shape": fish["shape"], "colors": fish["colors"],
     }
     diff = fishing_difficulty_system.compute(fish, weight, ctx["rod"])
     pc.update({"hooked": True, "hooked_at": now, "item": item, "difficulty": diff,
                "event_id": ctx["event"]["id"] if ctx["event"] else None})
-    return {"cast_id": cast_id, "fish": {k: item[k] for k in ("name", "species_name", "rarity", "weight", "mutation", "shape", "colors", "fish_id")},
+    return {"cast_id": cast_id, "fish": {k: item[k] for k in ("name", "species_name", "rarity", "weight", "mutation", "mutation_color", "shape", "colors", "fish_id")},
             "difficulty": diff}
 
 

@@ -64,7 +64,6 @@ QUESTS = [
     Q("chegar_final", "O Fim de Tudo", "Chegue ao Abismo Final.", "Arquiteto dos Abismos", "abismos", "sobrevivencia", "reach_layer", 1, 80000, 9000, {"layer": 7}, {"quests": ["alcancar_vazio"]}),
     Q("abissal_1", "Monstro das Profundezas", "Capture um peixe com mutação Abissal.", "Vendedor Abissal", "abismos", "colecao", "catch", 1, 10000, 1500, {"mutation": "abissal"}, {"island": "abismos"}),
     # ---- Eventos ----
-    Q("evento_dourado", "Sob a Chuva Dourada", "Capture 3 peixes durante a Chuva Dourada.", "Vendedor", "amizade", "evento", "catch", 3, 3000, 600, {"island": "amizade"}, event="chuva_dourada"),
     Q("evento_meteoros", "Pescador de Estrelas", "Capture 2 peixes durante a Chuva de Meteoros.", "Vendedor", "torre", "evento", "catch", 2, 8000, 1200, {"island": "torre"}, event="meteoros"),
     Q("evento_experimento", "Resultado Inesperado", "Capture 3 peixes durante o Experimento Científico.", "Vendedor", "ciencia", "evento", "catch", 3, 5000, 900, {"island": "ciencia"}, event="experimento"),
     # ---- Secretas ----

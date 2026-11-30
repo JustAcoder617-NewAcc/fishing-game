@@ -7,6 +7,8 @@ Campos opcionais:
 - habitat: sub-região exigida (Florestas: rio/lago/mangue/oculto). "qualquer" = toda a ilha.
 - layer: camada mínima do abismo (1..7) para a espécie aparecer (Ilha dos 7 Abismos).
 - secret: True => NÃO participa do RNG convencional; aparece só se "conditions" forem atendidas.
+- special_chance: chance fixa (0..1) de a espécie ser sorteada ANTES do RNG de raridade,
+  quando o habitat/condições permitirem (ex.: urânio, 5% no Lago de Urânio).
 - conditions: {"weather": [...], "night": True, "bait": "id", "min_layer": n, "event": "id"}
 
 REGRA FUNDAMENTAL: o FishingService só sorteia peixes cuja "island" é a ilha onde a linha caiu.
@@ -26,6 +28,7 @@ def F(fid, name, island, rarity, wmin, wmax, base, behavior, shape, body, accent
         "behavior": behavior, "shape": shape, "colors": [body, accent],
         "description": desc, "habitat": extra.get("habitat", "qualquer"),
         "layer": extra.get("layer", 0), "secret": extra.get("secret", False),
+        "special_chance": extra.get("special_chance", 0.0),
         "conditions": extra.get("conditions", {}),
     }
     return fish
@@ -41,8 +44,8 @@ FISH = [
     F("tubarao_lixa", "Tubarão-Lixa da Baía", "amizade", "epico", 20, 90, 14, "teimoso", "shark", "#8d8a7d", "#4c4a42", "Tubarão manso que patrulha a baía."),
     F("marlin_coral", "Marlin de Coral", "amizade", "lendario", 40, 180, 16, "saltador", "long", "#2d6fd1", "#ff6b9a", "Salta sobre as ondas ao entardecer."),
     F("arraia_aurora", "Arraia Aurora", "amizade", "mitico", 30, 120, 18, "erratico", "ray", "#f6c1ff", "#7ad7ff", "Brilha em tons de aurora nas noites calmas."),
-    F("guardiao_amizade", "Guardião da Amizade", "amizade", "secreto", 60, 200, 20, "erratico", "dragon", "#ffd36b", "#ff8a3d", "Lenda local: só aparece na Chuva Dourada.",
-      secret=True, conditions={"event": "chuva_dourada"}),
+    F("guardiao_amizade", "Guardião da Amizade", "amizade", "secreto", 60, 200, 20, "erratico", "dragon", "#ffd36b", "#ff8a3d", "Lenda local: só aparece nas noites calmas da ilha.",
+      secret=True, conditions={"night": True}),
 
     # ---------------- ILHA DA CIÊNCIA ----------------
     F("lanterna_exp", "Peixe-Lanterna Experimental", "ciencia", "comum", 0.2, 1.0, 22, "calmo", "angler", "#2a3b55", "#4cf2ff", "Sua lanterna foi melhorada em laboratório."),
@@ -82,6 +85,9 @@ FISH = [
     F("golem_mar", "Golem Marinho", "minas", "mitico", 300, 800, 58, "teimoso", "flat", "#57534e", "#f59e0b", "Uma rocha viva com núcleo de energia."),
     F("nucleo_vivo", "Núcleo Vivo", "minas", "secreto", 20, 60, 70, "erratico", "round", "#ff00aa", "#ffe600", "Desperta durante a Erupção Energética.",
       secret=True, conditions={"event": "erupcao"}),
+    F("uranio", "Urânio Mítico", "minas", "mitico", 2, 8, 90, "erratico", "round", "#a3e635", "#facc15",
+      "Só aparece no Lago de Urânio. Cinco deles podem ser trocados pelo Totem da Radiação.",
+      habitat="uranio", special_chance=0.05),
 
     # ---------------- TORRE DA VISÃO ----------------
     F("peixe_nuvem", "Peixe das Nuvens", "torre", "comum", 0.2, 1.5, 50, "calmo", "round", "#f1f5f9", "#bae6fd", "Leve como uma nuvem."),

@@ -4,7 +4,7 @@
 import { useSyncExternalStore } from "react";
 import type { GameConfig, HookData, PlayerView, WorldState, FishItem, EncounterStartData } from "@/types/game";
 
-export type PanelId = "inventory" | "bestiary" | "quests" | "aquarium" | "vendor" | "architect" | "shop" | "help" | null;
+export type PanelId = "inventory" | "bestiary" | "quests" | "aquarium" | "vendor" | "architect" | "shop" | "radiation" | "help" | null;
 export type FishingPhase = "idle" | "casting" | "waiting" | "bite" | "hooking" | "minigame" | "resolving";
 
 export interface GameState {

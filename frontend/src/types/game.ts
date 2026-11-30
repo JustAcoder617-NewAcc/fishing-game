@@ -2,7 +2,7 @@
 // configuração enviada por GET /api/config. Ao mudar um modelo no Python, mude aqui também.
 
 export interface Rarity { id: string; name: string; weight: number; tier: number; value_mult: number; xp: number; color: string }
-export interface Mutation { id: string; name: string; multiplier: number; color: string; particle: string; description: string }
+export interface Mutation { id: string; name: string; multiplier: number; color: string; particle: string; description: string; global?: boolean; random_color?: boolean }
 export interface Habitat { id: string; name: string; x: number; z: number; r: number }
 export interface Island {
   id: string; name: string; theme: string; x: number; z: number; radius: number; inner_radius?: number;
@@ -14,7 +14,7 @@ export interface Island {
 export interface FishDef {
   id: string; name: string; island: string; rarity: string; min_weight: number; max_weight: number;
   base_value: number; behavior: string; shape: string; colors: [string, string]; description: string;
-  habitat: string; layer: number; secret: boolean; conditions: Record<string, unknown>;
+  habitat: string; layer: number; secret: boolean; special_chance?: number; conditions: Record<string, unknown>;
 }
 export interface Rod { id: string; name: string; dominio: number; luck: number; bar_width: number; lure: number; price: number; level: number; shop: string; color: string }
 export interface Bait { id: string; name: string; luck: number; bite: number; mutation_bonus: number; price: number; level: number; description: string }
@@ -25,7 +25,11 @@ export interface OxygenEquipment {
   unlock_level: number; color: string; price: number; fibonacci: number;
 }
 export interface DepthLayer { layer: number; id: string; name: string; min: number; max: number; rate: number; label: string; fog: string }
-export interface WorldEvent { id: string; name: string; island: string; rarity_boost: number; mutation_boost: number; weather: string; message: string }
+export interface WorldEvent {
+  id: string; name: string; island: string | null; rarity_boost: number; mutation_boost: number; weather: string | null; message: string;
+  global?: boolean; luck_multiplier?: number; global_mutation?: string | null; global_mutation_chance?: number;
+  totem_only?: boolean; duration?: number;
+}
 export interface LeviathanPhase { name: string; fish_speed: number; intensity: number; direction_changes: number; lunge_chance: number }
 export interface LeviathanConfig {
   name: string; title: string; length_m: number; min_level: number; clues_required: number;
@@ -49,7 +53,7 @@ export interface WorldState {
 // ---------- Modelos de resposta (espelham Pydantic) ----------
 export interface FishItem {
   uid: string; fish_id: string; name: string; species_name: string; island_id: string; rarity: string;
-  weight: number; mutation: string | null; value: number; caught_at: number; shape: string; colors: string[]; trophy: boolean;
+  weight: number; mutation: string | null; mutation_color?: string | null; value: number; caught_at: number; shape: string; colors: string[]; trophy: boolean;
 }
 export interface BestiaryEntry { count: number; record_weight: number; mutations: string[] }
 export interface OxygenStatus {
@@ -66,7 +70,7 @@ export interface EncounterReq { clues: number; clues_required: number; level_ok:
 export interface PlayerView {
   id: string; money: number; level: LevelInfo; discovered_islands: string[]; inventory: FishItem[]; inventory_capacity: number;
   bestiary: Record<string, BestiaryEntry>; bestiary_percent: Record<string, number>; bestiary_overall: number;
-  aquarium: FishItem[]; aquarium_capacity: number; decor_owned: string[]; rods_owned: string[]; rod_equipped: string;
+  aquarium: FishItem[]; aquarium_capacity: number; decor_owned: string[]; totems: string[]; rods_owned: string[]; rod_equipped: string;
   baits: Record<string, number>; bait_equipped: string; boats_owned: string[]; oxygen_owned: number[]; oxygen_equipped: number;
   oxygen: OxygenStatus; quests: QuestView[]; clues: string[]; layers_reached: number[];
   stats: Record<string, number | boolean>; records: { heaviest: { name: string; weight: number } | null; most_valuable: { name: string; value: number } | null };
@@ -84,7 +88,9 @@ export interface Difficulty {
 }
 export interface HookData {
   cast_id: string; difficulty: Difficulty;
-  fish: { name: string; species_name: string; rarity: string; weight: number; mutation: string | null; shape: string; colors: string[]; fish_id: string };
+  fish: { name: string; species_name: string; rarity: string; weight: number; mutation: string | null; mutation_color?: string | null; shape: string; colors: string[]; fish_id: string };
 }
 export interface ResolveData { caught: boolean; item: FishItem | null; xp_gained: number; new_species: boolean }
+export interface UraniumTotemData { totem: string; uranium_spent: number; uranium_left: number; totems: string[] }
+export interface RadiativoEventData { event: WorldEvent; event_ends_at: number; totem: string }
 export interface EncounterStartData { encounter_id: string; params: LeviathanConfig }

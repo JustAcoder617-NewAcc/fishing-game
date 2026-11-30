@@ -7,6 +7,11 @@
 > Metodologia: inventário de arquivos/tamanhos, leitura dos avisos, busca por palavras-chave
 > e **auditoria estática de imports via AST** (`/tmp/import_audit.py`, sem instalar dependências).
 
+> **REGRA PERMANENTE (definida pelo dono em 2026-11-30):** toda alteração feita no projeto
+> deve ser registrada neste arquivo, informando **o que foi feito** e **por quê**.
+> Este documento é o diário de bordo oficial do agente `opencode` neste repositório.
+> O registro mais recente fica na seção 10.
+
 ---
 
 ## 1. O que é este projeto
@@ -20,7 +25,7 @@ Stack real encontrada:
 - **Backend:** FastAPI + motor (MongoDB assíncrono) + Pydantic v2, tudo sob `/api`.
 - **Frontend:** Vite + React 19 + TypeScript strict + Tailwind v4 + shadcn/base-ui + Three.js.
 - **Testes:** pytest (backend) e Playwright (e2e), ambos pré-configurados pelo template.
-- Base gerada a partir do template Emergent "farm-ts" (o `README.md` ainda é o genérico).
+- Base gerada a partir de um template inicial "farm-ts" (o `README.md` ainda é o genérico).
 
 **Estado geral:** protótipo **inacabado e atualmente NÃO executável**. O backend tem boa parte da
 lógica de jogo (bem estruturada e comentada), mas quebrou em nomes de módulos, um config trocado e
@@ -88,7 +93,7 @@ para mobile. Specs vão em `tests/e2e/` (hoje vazio).
 - `backend/lib/dates.py:today_iso()` para "hoje" no servidor.
 - **Contradição:** o README diz que é "bare skeleton — no app features", mas já existe um jogo parcial.
 
-### 2.8 `TEMPLATE.md` (capsule do agente Emergent) — fatos/armadilhas
+### 2.8 `TEMPLATE.md` (guia do template) — fatos/armadilhas
 - App também é servido **sem backend** (CDN estático): **nenhuma página pode depender de fetch**;
   falha de fetch deve degradar para página parcial/skeleton, nunca tela em branco/erro.
 - `main.tsx` já monta `StrictMode + QueryClientProvider + BrowserRouter`; não montar de novo.
@@ -148,8 +153,9 @@ game/routers/game.py                      : MISSING NAME 'fishing_difficulty_con
 
 ### 4.3 Frontend não é um jogo
 - `frontend/src/App.tsx:8` só tem a rota `/` → `Home`.
-- `frontend/src/pages/Home.tsx` ainda é o **splash padrão da Emergent** (`data-emergent-splash`,
-  "Building something incredible ~!"). Nenhuma cena, HUD, inventário, loja ou minigame montado.
+- `frontend/src/pages/Home.tsx` era o **splash padrão do template**, agora
+  substituído por uma tela inicial neutra. Nenhuma cena, HUD, inventário, loja ou
+  minigame montado.
 - Peças boas existem mas estão **órfãs** (ninguém importa): `src/game/store.ts`, `actions.ts`,
   `audio.ts`, `minigame.ts`, `engine/Islands.ts`, `engine/models.ts`, `engine/terrain.ts`.
 - **`Toaster` do sonner não está montado** em `main.tsx` → todos os `toast()` de `actions.ts`
@@ -255,5 +261,156 @@ cd frontend && yarn lint                          # oxlint
 # testes e2e
 cd tests && npx playwright test                   # PW_MOBILE=1 para mobile
 ```
+
+## 10. Registro de alterações (sessão de 2026-11-30, pós-varredura)
+
+> Regra permanente: toda alteração futura entra aqui com **o que** foi feito e **por quê**.
+> As seções 4 e 7 descrevem o estado antigo (bloqueado); os itens 4.1, 4.2 e Etapa 0 já
+> foram resolvidos conforme registrado abaixo.
+
+### 10.1 Valores de raridade — `backend/game/config/rarity_config.py`
+- **O que:** o arquivo era uma cópia byte a byte de `quest_database.py` (sem `RARITIES`).
+  Foi recriado com `RARITIES` e `RARITY_BY_ID` contendo as 7 raridades (id, name, weight,
+  tier, value_mult, xp, color).
+- **Por quê:** `rarity_system`, `fishing_service`, `progression` e `/api/config` importam
+  `RARITIES`/`RARITY_BY_ID`; sem isso o backend não funcionava.
+- **Origem dos números:** pesos (50/25/13/7/3/1,5/0,5), tiers (0–6) e cores vieram do
+  `Prompt_README.md`/`design_guidelines.json`. `value_mult` e `xp` **não existiam na spec**
+  e foram definidos pelo agente (1.0/1.6/2.8/5.0/9.0/16.0/30.0 e 10/22/50/110/260/600/1400).
+- **Auditoria:** pesos somam 100%; `rarity_distribution(0)` normaliza para 100%.
+
+### 10.2 Remoção do evento "Chuva Dourada" (pedido do dono)
+- **O que:** removido o evento `chuva_dourada` de `EVENTS`; removido `"chuva_dourada"` de
+  `WEATHER_LUCK`; removida a missão `evento_dourado`; o peixe secreto `guardiao_amizade`
+  foi repontado de `conditions={"event": "chuva_dourada"}` para `conditions={"night": True}`.
+- **Por quê:** o dono pediu para tirar a Chuva Dourada. Sem ajustar as dependências, a
+  missão e o peixe secreto ficariam inalcançáveis (conteúdo morto).
+
+### 10.3 Destravamento do backend
+- **Nomes com typo (renomeados via `git mv`):**
+  `fish_dificult_config.py` → `fishing_difficulty_config.py` e
+  `fishing_dificulty_system.py` → `fishing_difficulty_system.py`.
+  **Por quê:** os imports já usavam os nomes corretos; o arquivo é que estava errado.
+- **`shop_service.py` implementado:** `ShopError`, `buy`, `equip`, `spawn_boat`,
+  `aquarium_add`, `aquarium_remove`. Valida categoria/item/nível/posse/dinheiro/capacidade
+  no servidor, usa `progression.note()` e `progression.quest_notify("buy_equipment")`.
+  **Por quê:** estava vazio (0 bytes), mas era importado por `routers/game.py` em 6 rotas.
+- **Validação:** `py_compile` em todos os `.py`, `import server` OK e OpenAPI com 23 rotas.
+
+### 10.4 Mutações globais — `mutation_config.py` + `mutation_system.py`
+- **O que:** separado em `ISLAND_MUTATIONS` (as 6 exclusivas de ilha) e `GLOBAL_MUTATIONS`
+  (gerais): `radiativo` 2,5x, `fantasma` 3,5x, `brilhante` 2,5x, `sombrio` 3,0x,
+  `eletrico` 2,8x. `MUTATIONS` é a união dos dois (economia, nome e `/api/config`).
+- **Chance global:** `GLOBAL_MUTATION_CHANCE = 0.02` (2% por captura, em qualquer ilha).
+- **Brilhante:** `random_color=True`; `mutation_color()` sorteia uma cor de `BRIGHT_COLORS`
+  e a cor é **gravada no peixe** (`mutation_color`) para ficar estável no inventário/aquário.
+- **Ordem do sorteio:** (1) evento Brilho Solar → (2) mutação global → (3) mutação da ilha.
+  O peixe continua com **no máximo uma mutação** (modelo atual); a global substitui a da ilha.
+- **Por quê:** pedido do dono por "mutações globais como radiativo, fantasma etc." e pela
+  Brilhante com visual brilhante de cor aleatória. Multiplicadores e chance não foram
+  especificados, então foram definidos de forma equilibrada e ficam fáceis de ajustar.
+
+### 10.5 Eventos globais — `event_config.py`
+- **O que:** `EVENTS` passou a aceitar `island: None` (evento global) e ganhou:
+  - `liberacao_poder_abissal` — "Liberação de Poder Abissal", `luck_multiplier: 8.0`
+    (8× a sorte final em todo o jogo).
+  - `brilho_solar` — "Brilho Solar", `global_mutation: "brilhante"` e
+    `global_mutation_chance: 0.25` (25% das capturas saem Brilhantes).
+- **Helper `event_applies_to(event, island_id)`:** centraliza a regra "global vale em toda
+  ilha; evento de ilha só na ilha dele".
+- **Por quê:** pedido do dono. Antes, `fishing_service`/`mutation_system`/`world_service`
+  comparavam `event["island"] == island["id"]`, o que ignoraria eventos globais.
+
+### 10.6 Conexões revisadas (para não deixar erros passarem)
+- `fishing_service._context`: usa `event_applies_to` e passa eventos globais ao sorteio.
+- `rarity_system.compute_luck`: aplica `event["luck_multiplier"]` à sorte final.
+- `mutation_system.mutation_chance`: bônus de evento vale para evento global ou da ilha.
+- `world_service.weather_for`: evento global tem `weather=None` e **não** força clima.
+- `FishItem` (Pydantic) ganhou `mutation_color`; o retorno de `hook()` também.
+- TS sincronizado em `frontend/src/types/game.ts`: `Mutation` (`global`, `random_color`),
+  `WorldEvent` (`island: string | null`, `luck_multiplier`, `global_mutation`,
+  `global_mutation_chance`), `FishItem` e `HookData.fish` (`mutation_color`).
+
+### 10.7 Validação executada nesta sessão
+- `python -m py_compile` em todos os `.py`; `import server` OK; **23 rotas** no OpenAPI.
+- 200.000 simulações por cenário: `brilho_solar` ≈ **25,3%** de Brilhante; sem evento
+  ≈4% Dourado na Amizade e ~2% de mutações globais; `poder_abissal` = **8,00×** exato;
+  cores da Brilhante sempre dentro das 10 do palette; `fish_value` respeita o multiplicador.
+- Testado `world_state` em slots reais com cada evento global: `island=None` e nenhum
+  clima nulo nas ilhas.
+- **Não executado:** `yarn typecheck`/`lint` (sem `node_modules` nesta cópia); tipos
+  revisados manualmente.
+
+### 10.8 Observações
+- "8× sorte" multiplica a sorte final: se a sorte base for 0 (vara/isca inicial, dia,
+  camada 0), o resultado continua 0 — matematicamente correto.
+- `design_guidelines.json` ainda tem multiplicadores/preços divergentes da spec, mas não é
+  usado em runtime.
+- Pendências grandes continuam: página jogável no frontend (HUD/painéis), testes
+  pytest/e2e e `backend/.env.example`.
+
+### 10.9 Ilhas de Urânio — habitat nas Minas de Poder (backend + tipos + motor)
+- **O que:** a "Ilha de Urânio" foi implementada como **sub-habitat dentro das Minas de Poder**,
+  não como uma sétima ilha. Em `island_config.py`, `minas` ganhou
+  `habitats: [{"id": "uranio", "name": "Lago de Urânio", "x": -45, "z": 10, "r": 22}]` e o NPC
+  `radiation` (Minerador Radioativo) em `[-20, 24]`.
+- **Nova espécie:** `uranio` / "Urânio Mítico" em `fish_database.py` (`island="minas"`,
+  `rarity="mitico"`, `habitat="uranio"`, `special_chance=0.05`). O helper `F()` passou a
+  gravar `special_chance` (padrão 0.0).
+- **Sorteio:** `rarity_system.pick_species` verifica espécies com `special_chance` **antes**
+  do RNG de raridade e as **exclui do pool normal** — assim a chance de 5% não é inflada
+  pela raridade Mítica nem pela sorte. Fora do habitat `uranio` a espécie é inelegível.
+- **Por quê:** o pedido fala em "ilhas de urânio", mas criar uma sétima ilha quebraria os
+  contratos atuais de 6 ilhas (pistas, bestiário, percentuais e UI). O habitat entrega o mesmo
+  conteúdo (local próprio + pool próprio + NPC) sem alterar esses contratos.
+- **Cliente:** `InteractKind` e o mapa de NPCs em `Islands.ts` ganharam `"radiation"`; o lago
+  das Minas agora usa o habitat do servidor para desenhar a poça verde, luz e barris
+  radioativos. `types/game.ts`: `FishDef.special_chance`, `Island.habitats` já existente,
+  `WorldEvent.totem_only`/`duration`, `PlayerView.totems` e os tipos de resposta
+  `UraniumTotemData`/`RadiativoEventData`.
+
+### 10.10 Totem da Radiação — troca de 5 urânios e evento global
+- **Serviço novo:** `backend/game/services/uranium_service.py`.
+  - `exchange_totem`: exige **5 Urânios Míticos no inventário** (peixes no aquário não
+    contam), remove exatamente 5 e adiciona `"radiacao"` a `player["totems"]`.
+    A troca é **única por jogador** (não dá para acumular totens).
+  - `activate_totem`: exige possuir o totem e **nenhum evento mundial ativo**; força o evento
+    `radiativo` no `world_service`.
+- **Rotas:** `POST /api/uranium/totem` e `POST /api/totem/radiativo` (ambas `PlayerReq`),
+  com `UraniumError` incluído em `RULE_ERRORS` (vira HTTP 400 em português).
+- **Evento `radiativo`:** em `event_config.py`, `island=None` (global), `totem_only=True`
+  (fora do sorteio aleatório), `duration=180` s, `global_mutation="radiativo"` e
+  `global_mutation_chance=1.0`. `RANDOM_EVENTS` exclui eventos `totem_only`.
+- **`world_service`:** novo `force_event()` com estado em memória (`_forced_event`,
+  `_forced_until`). `active_event()` prioriza o evento forçado e sorteia apenas
+  `RANDOM_EVENTS`; ao expirar, volta ao relógio normal. `world_state()` passa a anunciar o
+  evento para todos os jogadores do processo.
+- **`mutation_system`:** o caso especial "Brilho Solar" foi generalizado: qualquer evento
+  com `global_mutation` usa a própria `global_mutation_chance`. Com 100% no evento radiativo,
+  todas as capturas saem Radiativas (2,5× valor) enquanto ele durar.
+- **Perfil:** `player["totems"]` foi adicionado em `default_player` (migração automática),
+  `player_view`, `PlayerView` (Pydantic) e `PlayerView` (TS).
+- **Suposições registradas:** o totem **não é consumido** na ativação (pode ser reutilizado
+  após o evento acabar); duração de **180 s**; ativação bloqueada enquanto houver qualquer
+  evento ativo; troca consome os 5 primeiros urânios encontrados.
+- **Limitação conhecida:** o evento forçado vive na memória do processo — não sobrevive a
+  restart e não é compartilhado entre múltiplos workers. Para produção multi-worker seria
+  preciso persistir em MongoDB/Redis (documentado no topo de `world_service.py`).
+- **Por quê:** atende ao pedido do dono (NPC troca 5 urânios → totem → segurar/clicar ativa
+  evento radiativo para todo o servidor) mantendo a autoridade do servidor e sem criar uma
+  nova ilha.
+
+### 10.11 Validação executada nesta etapa
+- `python -m py_compile` em todos os `.py`: **OK**.
+- `import server` + OpenAPI: **25 rotas** (antes 23), incluindo `/api/uranium/totem` e
+  `/api/totem/radiativo`.
+- 100.000 sorteios no habitat `uranio`: **5,00%** de Urânio Mítico; no habitat `mar`: **0%**.
+- Evento `radiativo` aplicado à mutação: **100%** Radiativo; `brilho_solar` continua ≈**25,3%**
+  Brilhante; `radiativo` **não** aparece em `RANDOM_EVENTS`.
+- `force_event` e `world_state` anunciam o evento; segunda ativação/evento duplicado é
+  bloqueado; troca com 6 urânios deixa 1 e concede o totem; troca com 4 e segunda troca
+  falham; `PlayerView(**player_view(...))` valida com `totems`.
+- **Não executado:** `yarn typecheck`/`lint` (sem `node_modules` nesta cópia); alterações de
+  TS revisadas manualmente.
 
 Fim do documento.

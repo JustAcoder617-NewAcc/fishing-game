@@ -6,7 +6,7 @@ import type { Island } from "@/types/game";
 import { islandHeight, CRATER_SCALE } from "./terrain";
 import { makeCharacter, makeLabel, makeBoat } from "./models";
 
-export type InteractKind = "vendor" | "architect" | "shop" | "descent" | "clue";
+export type InteractKind = "vendor" | "architect" | "shop" | "radiation" | "descent" | "clue";
 export interface Interactable { kind: InteractKind; islandId: string; pos: THREE.Vector3; label: string; object: THREE.Object3D }
 
 const m = (color: string, opts: Partial<THREE.MeshStandardMaterialParameters> = {}) =>
@@ -185,9 +185,27 @@ function decorate(isl: Island, g: THREE.Group) {
       }
       const machine = new THREE.Mesh(new THREE.BoxGeometry(8, 6, 8), m("#b45309", { metalness: 0.5 }));
       place(isl, g, machine, 30, 50, 3);
-      const lake = new THREE.Mesh(new THREE.CircleGeometry(8, 16), new THREE.MeshBasicMaterial({ color: "#e879f9", transparent: true, opacity: 0.7 }));
+      // Lago de Urânio: usa o habitat do servidor para desenhar a poça e os barris radioativos.
+      const uranium = isl.habitats?.find((h) => h.id === "uranio");
+      const lake = new THREE.Mesh(
+        new THREE.CircleGeometry(uranium?.r ?? 8, 24),
+        new THREE.MeshBasicMaterial({ color: uranium ? "#a3e635" : "#e879f9", transparent: true, opacity: 0.75 }),
+      );
       lake.rotation.x = -Math.PI / 2;
-      place(isl, g, lake, -45, 10, 0.4);
+      place(isl, g, lake, uranium?.x ?? -45, uranium?.z ?? 10, 0.4);
+      if (uranium) {
+        const glow = new THREE.PointLight("#bef264", 80, 70);
+        glow.position.set(isl.x + uranium.x, islandHeight(isl, isl.x + uranium.x, isl.z + uranium.z) + 8, isl.z + uranium.z);
+        g.add(glow);
+        for (let i = 0; i < 6; i++) {
+          const a = (i / 6) * Math.PI * 2;
+          const barrel = new THREE.Mesh(
+            new THREE.CylinderGeometry(1.2, 1.2, 2.4, 10),
+            m("#3f6212", { emissive: "#a3e635", emissiveIntensity: 0.4 }),
+          );
+          place(isl, g, barrel, uranium.x + Math.cos(a) * (uranium.r + 3), uranium.z + Math.sin(a) * (uranium.r + 3), 1.2);
+        }
+      }
       dock(isl, g, "#57534e");
       break;
     }
@@ -316,6 +334,7 @@ export function buildIsland(isl: Island, scene: THREE.Scene): Interactable[] {
     architect: { kind: "architect", label: isl.id === "abismos" ? "Arquiteto dos Abismos" : "Arquiteto", shirt: "#2563eb", hat: "#facc15" },
     vendor: { kind: "vendor", label: isl.id === "abismos" ? "Vendedor Abissal" : "Vendedor de Peixes", shirt: "#16a34a", hat: "#f8fafc" },
     shop: { kind: "shop", label: isl.id === "abismos" ? "Loja de Oxigênio" : "Loja de Equipamentos", shirt: "#dc2626", hat: "#1e293b" },
+    radiation: { kind: "radiation", label: "Minerador Radioativo", shirt: "#84cc16", hat: "#111827" },
   };
   for (const [role, def] of Object.entries(roles)) {
     const rel = isl.npcs[role];

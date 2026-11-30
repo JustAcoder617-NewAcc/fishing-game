@@ -75,6 +75,7 @@ class FishItem(BaseModel):
     rarity: str
     weight: float
     mutation: Optional[str] = None
+    mutation_color: Optional[str] = None
     value: int
     caught_at: float
     shape: str
@@ -152,6 +153,7 @@ class PlayerView(BaseModel):
     aquarium: List[FishItem]
     aquarium_capacity: int
     decor_owned: List[str]
+    totems: List[str]
     rods_owned: List[str]
     rod_equipped: str
     baits: Dict[str, int]

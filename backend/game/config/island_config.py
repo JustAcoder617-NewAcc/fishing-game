@@ -50,8 +50,10 @@ ISLANDS = [
         "radius": 95, "zone_radius": 250, "height": 38, "mutation": "minerio_de_poder", "mutation_chance": 0.035,
         "discovery_xp": 800, "accent": "#D946EF", "water": "#1d6f8f", "music": "industrial",
         "description": "Montanhas, minas subterrâneas e cristais energéticos.",
-        "npcs": {"architect": [28, 70], "vendor": [-16, 76], "shop": [6, 64]},
+        "npcs": {"architect": [28, 70], "vendor": [-16, 76], "shop": [6, 64], "radiation": [-20, 24]},
         "dock": [0, 100], "clue": {"pos": [-30, 30], "text": "Cristal gravado: 'Os mineiros ouviram batidas vindas de baixo do oceano.'"},
+        # Lago de Urânio: sub-habitat exclusivo da espécie mítica "uranio".
+        "habitats": [{"id": "uranio", "name": "Lago de Urânio", "x": -45, "z": 10, "r": 22}],
         "weathers": ["ensolarado", "nublado", "chuva"],
     },
     {

@@ -24,21 +24,22 @@ from game.config.oxygen_config import (
 from game.config.xp_config import XP_TABLE
 from game.config.event_config import EVENTS
 from game.config import fishing_difficulty_config as FDC
-from game.services import data_service as D, world_service, fishing_service, shop_service
+from game.services import data_service as D, world_service, fishing_service, shop_service, uranium_service
 from game.services import oxygen_service, final_encounter_service as FE, progression as P
 from game.services.rarity_system import rarity_distribution
 
 router = APIRouter()
-RULE_ERRORS = (fishing_service.FishingError, shop_service.ShopError, oxygen_service.OxygenError, FE.EncounterError, ValueError)
+RULE_ERRORS = (fishing_service.FishingError, shop_service.ShopError, uranium_service.UraniumError,
+               oxygen_service.OxygenError, FE.EncounterError, ValueError)
 
 
 def player_view(player: dict, today: str) -> dict:
     """Converte o documento salvo na visão enviada ao cliente (com campos calculados)."""
     return {
         **{k: player[k] for k in (
-            "id", "money", "discovered_islands", "inventory", "bestiary", "aquarium", "decor_owned", "rods_owned",
-            "rod_equipped", "baits", "bait_equipped", "boats_owned", "oxygen_owned", "oxygen_equipped", "clues",
-            "layers_reached", "stats", "records", "last_safe_point", "leviathan_defeated")},
+            "id", "money", "discovered_islands", "inventory", "bestiary", "aquarium", "decor_owned", "totems",
+            "rods_owned", "rod_equipped", "baits", "bait_equipped", "boats_owned", "oxygen_owned", "oxygen_equipped",
+            "clues", "layers_reached", "stats", "records", "last_safe_point", "leviathan_defeated")},
         "level": P.level_progress(player),
         "inventory_capacity": P.inventory_capacity(player),
         "bestiary_percent": {i["id"]: P.bestiary_percent(player, i["id"]) for i in ISLANDS},
@@ -170,6 +171,19 @@ async def aquarium_add(req: UidReq):
 @router.post("/aquarium/remove", response_model=ActionResult)
 async def aquarium_remove(req: UidReq):
     return await run_action(req.player_id, lambda p, n, w, t: shop_service.aquarium_remove(p, req.uid, n))
+
+
+# ------------------------------- Urânio / Totem da Radiação -------------------------------
+@router.post("/uranium/totem", response_model=ActionResult)
+async def uranium_totem(req: PlayerReq):
+    """NPC radioativo das Minas: troca 5 Urânios Míticos pelo Totem da Radiação."""
+    return await run_action(req.player_id, lambda p, n, w, t: uranium_service.exchange_totem(p, n))
+
+
+@router.post("/totem/radiativo", response_model=ActionResult)
+async def totem_radiativo(req: PlayerReq):
+    """Ativa o totem e inicia o Evento Radiativo global para todos os jogadores."""
+    return await run_action(req.player_id, lambda p, n, w, t: uranium_service.activate_totem(p, n, w))
 
 
 # ------------------------------- Oxigênio (OxygenUpdate) -------------------------------

@@ -3,10 +3,13 @@ RaritySystem — RNG de raridades e escolha da espécie.
 
 Fatores considerados na "sorte" (luck): vara, isca, barco, horário (noite), clima,
 evento ativo e profundidade (camada do abismo).
+Eventos com "luck_multiplier" (ex.: Liberação de Poder Abissal) multiplicam a sorte final.
 Algoritmo: peso_final(r) = peso_base(r) × (1 + luck) ^ tier(r)  -> normaliza -> sorteio.
 Assim a soma é sempre 100% e raridades altas crescem mais com a sorte.
 
 Criaturas secretas NÃO participam deste sorteio: são verificadas antes, por condições próprias.
+Espécies com "special_chance" (ex.: urânio, 5%) também são verificadas antes e ficam FORA
+do sorteio normal, para que a raridade não infle a chance delas.
 """
 import random
 
@@ -17,12 +20,15 @@ SECRET_CHANCE = 0.04  # chance de a criatura secreta morder quando TODAS as cond
 
 
 def compute_luck(rod: dict, bait: dict, night: bool, weather: str, event: dict | None, layer: int) -> float:
-    """Soma todos os bônus de sorte do contexto da pescaria."""
+    """Soma todos os bônus de sorte e aplica o multiplicador do evento, se houver."""
     luck = rod["luck"] + bait["luck"]
     luck += NIGHT_LUCK if night else 0
     luck += WEATHER_LUCK.get(weather, 0)
-    luck += event["rarity_boost"] if event else 0
     luck += LAYER_LUCK * max(0, layer - 1)
+    if event:
+        luck += event.get("rarity_boost", 0)
+        # Alguns eventos multiplicam a sorte final (ex.: 8× em todo o jogo).
+        luck *= event.get("luck_multiplier", 1.0)
     return round(luck, 4)
 
 
@@ -78,7 +84,12 @@ def pick_species(pool: list, ctx: dict, rng: random.Random) -> dict:
     secrets = [f for f in pool if f["secret"] and eligible(f, ctx)]
     if secrets and rng.random() < SECRET_CHANCE:
         return rng.choice(secrets)
-    normal = [f for f in pool if not f["secret"] and eligible(f, ctx)]
+    # Espécies especiais (ex.: urânio): chance fixa e independente da raridade.
+    for fish in pool:
+        if fish.get("special_chance", 0) > 0 and eligible(fish, ctx):
+            if rng.random() < fish["special_chance"]:
+                return fish
+    normal = [f for f in pool if not f["secret"] and f.get("special_chance", 0) <= 0 and eligible(f, ctx)]
     if not normal:
         return None
     tier = RARITY_BY_ID[roll_rarity(ctx["luck"], rng)]["tier"]

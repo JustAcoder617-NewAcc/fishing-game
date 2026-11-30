@@ -29,7 +29,7 @@ def default_player(pid: str) -> dict:
     return {
         "id": pid, "created_at": now, "schema_version": 1,
         "money": STARTING_MONEY, "xp": 0, "level": 1,
-        "discovered_islands": [], "inventory": [], "bestiary": {}, "aquarium": [], "decor_owned": [],
+        "discovered_islands": [], "inventory": [], "bestiary": {}, "aquarium": [], "decor_owned": [], "totems": [],
         "rods_owned": ["inicial"], "rod_equipped": "inicial",
         "baits": dict(STARTING_BAITS), "bait_equipped": "inicial",
         "boats_owned": ["basico"], "oxygen_owned": [], "oxygen_equipped": 0,
