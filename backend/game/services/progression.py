@@ -13,6 +13,7 @@ from game.config.xp_config import (
 )
 from game.config.rarity_config import RARITY_BY_ID
 from game.config.fish_database import FISH_BY_ID, fish_for_island
+from game.config.mutation_config import MUTATIONS
 from game.config.island_config import ISLANDS, ISLAND_BY_ID
 from game.config.equipment_database import RODS, BOATS, BOAT_BY_ID, BASE_INVENTORY_CAPACITY
 from game.config.oxygen_config import OXYGEN_EQUIPMENT
@@ -96,10 +97,39 @@ def fish_value(fish: dict, weight: float, mutation) -> int:
 
 
 def sell(player: dict, uids: list | None, notes: list, world: dict) -> int:
-    """Vende os peixes indicados (ou todos se uids=None). Retorna o total ganho."""
+    """
+    Vende os peixes indicados (ou todos se uids=None). Retorna o total ganho.
+
+    O valor NUNCA é confiado ao item salvo: ele é recalculado no servidor a partir da
+    espécie, do peso (limitado ao intervalo oficial) e da mutação validada. Troféus não
+    são vendidos (ficam no inventário/aquário).
+    """
     keep, sold = [], []
     for item in player["inventory"]:
-        (sold if uids is None or item["uid"] in uids else keep).append(item)
+        chosen = uids is None or item.get("uid") in uids
+        if not chosen:
+            keep.append(item)
+            continue
+        if item.get("trophy"):
+            if uids is None:
+                keep.append(item)  # "vender tudo" não vende troféus
+                continue
+            raise ValueError("Troféus não podem ser vendidos.")
+        fish = FISH_BY_ID.get(item.get("fish_id"))
+        if not fish:
+            raise ValueError("Peixe inválido no inventário.")
+        mutation = item.get("mutation")
+        if mutation and mutation not in MUTATIONS:
+            raise ValueError("Mutação inválida no peixe.")
+        weight = float(item.get("weight", fish["min_weight"]))
+        weight = min(max(weight, fish["min_weight"]), fish["max_weight"])
+        item.update({
+            "species_name": fish["name"], "island_id": fish["island"], "rarity": fish["rarity"],
+            "weight": weight, "name": mutation_system.display_name(fish["name"], mutation),
+            "shape": fish["shape"], "colors": fish["colors"],
+            "value": fish_value(fish, weight, mutation),
+        })
+        sold.append(item)
     if not sold:
         return 0
     total = sum(i["value"] for i in sold)

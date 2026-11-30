@@ -118,6 +118,12 @@ async def fishing_cast(req: PositionReq):
     return await run_action(req.player_id, lambda p, n, w, t: fishing_service.cast(p, req.x, req.z, w))
 
 
+@router.post("/fishing/shake", response_model=ActionResult)
+async def fishing_shake(req: CastIdReq):
+    """Jogador clica em AGITAR. O servidor valida e reduz o tempo até a mordida."""
+    return await run_action(req.player_id, lambda p, n, w, t: fishing_service.shake(p, req.cast_id, w))
+
+
 @router.post("/fishing/hook", response_model=ActionResult)
 async def fishing_hook(req: CastIdReq):
     return await run_action(req.player_id, lambda p, n, w, t: fishing_service.hook(p, req.cast_id, w))
@@ -125,7 +131,7 @@ async def fishing_hook(req: CastIdReq):
 
 @router.post("/fishing/resolve", response_model=ActionResult)
 async def fishing_resolve(req: ResolveReq):
-    return await run_action(req.player_id, lambda p, n, w, t: fishing_service.resolve(p, req.cast_id, req.success, n, w))
+    return await run_action(req.player_id, lambda p, n, w, t: fishing_service.resolve(p, req.cast_id, n, w, req.log))
 
 
 # ------------------------------- Economia (SellRequest / lojas) -------------------------------
@@ -210,4 +216,4 @@ async def encounter_start(req: PlayerReq):
 
 @router.post("/encounter/resolve", response_model=ActionResult)
 async def encounter_resolve(req: EncounterResolveReq):
-    return await run_action(req.player_id, lambda p, n, w, t: FE.resolve(p, req.encounter_id, req.success, n, w))
+    return await run_action(req.player_id, lambda p, n, w, t: FE.resolve(p, req.encounter_id, n, w, req.log))

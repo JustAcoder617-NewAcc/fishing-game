@@ -413,4 +413,72 @@ cd tests && npx playwright test                   # PW_MOBILE=1 para mobile
 - **Não executado:** `yarn typecheck`/`lint` (sem `node_modules` nesta cópia); alterações de
   TS revisadas manualmente.
 
+### 10.12 Blindagem anti-trapaça — posse de equipamentos e validação de entradas
+- **O que:** nova camada `backend/game/services/equipment_service.py` centraliza a validação
+  de posse/estoque no perfil do servidor:
+  - `rod_for(player, rod_id=None)` → só aceita vara presente em `rods_owned`;
+  - `bait_for(player, bait_id=None, require_quantity=True)` → só aceita isca com quantidade > 0;
+  - `bait_config`, `boat_for`, `oxygen_for` e `require_oxygen` → barco/oxigênio precisam estar
+    comprados; `require_totem` → totem precisa estar em `player["totems"]`.
+  - `EquipmentError(ValueError)` mantém o padrão dos erros de regra (HTTP 400 em português).
+- **Pesca:** `FishingService.cast` valida vara/isca no servidor, consome a isca e grava um
+  **snapshot** (`rod_id`, `bait_id`) no `pending_cast`. `hook` usa o snapshot — trocar de
+  vara/isca depois de arremessar **não** altera a pescaria em curso. `_context` recebe a
+  vara/isca já validadas. O cliente continua sem enviar espécie, raridade, peso, mutação ou valor.
+- **Venda:** `progression.sell` ignora o `value` enviado no item e **recalcula** no servidor a
+  partir de `FISH_BY_ID`, do peso limitado entre mínimo/máximo, da raridade e da mutação
+  validada. Sobrescreve nome, espécie, ilha, raridade, peso, forma, cores e valor. Troféus não
+  podem ser vendidos (nem no "vender tudo"); a venda explícita de troféu retorna erro.
+- **Loja/equipar:** `shop_service.buy` força `qty=1` em itens não repetíveis e `equip` usa os
+  helpers de posse. `spawn_boat` continua validando `boats_owned` no próprio serviço.
+- **Oxigênio/mergulho:** `start_dive` exige cilindro possuído; `tick` consome o tempo real
+  completo decorrido (não enviar ticks não economiza oxigênio) e limita o deslocamento a 30 s
+  por tick para impedir teleporte; se o jogador subir acima da camada final, o encontro é
+  cancelado. `final_encounter_service.start` rejeita encontro já ativo e `resolve` exige
+  mergulho ativo e profundidade ≥ `FINAL_DEPTH` (senão cancela).
+- **Entradas Pydantic:** `PositionReq` limita x/z a ±5000 e rejeita NaN/inf; `SellReq.uids`
+  limita a 10.000 itens; `BuyReq.qty` fica em 1..9999; ids de item/categoria/ilha e
+  `cast_id`/`encounter_id` têm tamanho máximo; `DepthReq` rejeita NaN/inf. Isso corta payloads
+  absurdos e valores não finitos antes de chegarem à regra de negócio.
+- **Troca do totem:** `uranium_service.exchange_totem` agora também exige a ilha `minas`
+  descoberta, além dos 5 Urânios Míticos no inventário (aquário não conta) e da unicidade.
+- **Por quê:** atende ao pedido de autoridade total do servidor e impede usar vara, isca,
+  barco, oxigênio ou totem sem ter comprado/obtido, além de impedir vender item adulterado.
+- **Validação executada:** teste de integração das rotas com Mongo falso em memória:
+  `init_player` → `shop_buy` (vara) → `equip` → `cast` → `hook` → `resolve` (captura) →
+  `sell` (valor recalculado) → 5 urânios → `uranium_totem` → `totem_radiativo`. Resultado:
+  **INTEGRAÇÃO DE ROTAS OK**. Também passaram: VARA/ISCA/SNAPSHOT, VENDA RECALCULADA,
+  TROFÉU, OXIGÊNIO (120 s = 158,6 de consumo), LEVIATÃ, LOJA/EQUIPAMENTOS, ENTRADAS e TOTEM;
+  `py_compile` OK; 25 rotas OpenAPI; `PlayerView` OK.
+- **Limitações que permanecem (estruturais, não regressões):**
+  - `player_id` ainda não tem autenticação — um cliente pode se passar por outro jogador;
+  - posição/movimento são reportados pelo cliente (não há servidor autoritativo de movimento);
+    por isso proximidade de NPC/loja não é provada, embora compra e uso exijam nível, dinheiro
+    e posse no perfil;
+  - o sucesso do minigame (`success: bool`) é reportado pelo cliente; o servidor valida apenas
+    o tempo mínimo/máximo e os parâmetros sorteados;
+  - o evento forçado do totem vive na memória do processo (não sobrevive a restart nem é
+    compartilhado entre múltiplos workers).
+
+### 10.13 Relatório final do jogo e validação das tabelas
+- **O que:** criado `RELATORIO_JOGO.md` com o compilado pedido: visão geral, mecânica de pesca
+  (cast/hook/minigame/recompensas), fórmula de valor, raridades, mutações, eventos, urânio e
+  totem, auditoria de segurança, estado da GUI, formato do boneco e bestiários completos.
+- **Tabelas:** uma tabela por ilha com **56 peixes**, raridade, `base_value`, valor no peso
+  médio sem mutação e valor em cada uma das **11 mutações**. As tabelas foram geradas a partir
+  de `FISH_BY_ID` e validadas por script contra `fish_value`: 56 linhas, 0 divergências.
+- **Estado da GUI documentado:** `App.tsx` só tem a rota `/` (splash `Home.tsx`); `main.tsx`
+  não monta `<Toaster />`; não existe página jogável/HUD; `store.ts` já lista os painéis, mas
+  não há componentes React para eles; engine/actions/minigame/types estão órfãos.
+- **Boneco documentado:** `makeCharacter` em `models.ts:217` é um modelo low-poly de caixas
+  (pernas, corpo, cabeça) e cilindros (chapéu), ~3,7 unidades de altura, sem braços/rosto;
+  usado nos NPCs. O modelo/controlador do jogador ainda não existe.
+- **Validação final:** `py_compile` OK; `server` importa; **25 rotas** OpenAPI; testes de posse
+  (vara não comprada, totem não possuído, troca sem Minas/sem urânio) passam; troca de 5 urânios
+  concede o totem; `PlayerView` valida; integração completa das rotas OK.
+- **Por quê:** entrega o compilado solicitado e deixa registrado o que está pronto e o que
+  falta (página jogável, auth real, validação server-side do sucesso do minigame, evento
+  persistido, testes e `node_modules`).
+
+
 Fim do documento.

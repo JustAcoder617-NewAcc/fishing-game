@@ -21,7 +21,7 @@ from game.config.oxygen_config import (
 from game.config.equipment_database import BOAT_BY_ID
 from game.config.island_config import ISLAND_BY_ID
 from game.config.xp_config import LAYER_EXPLORE_XP
-from game.services import progression as P
+from game.services import equipment_service, progression as P
 from game.services.island_service import world_pos
 
 
@@ -30,8 +30,8 @@ class OxygenError(Exception):
 
 
 def equipment(player: dict) -> dict:
-    """Equipamento de oxigênio equipado (ou pulmões se nenhum)."""
-    return OXYGEN_BY_LEVEL.get(player["oxygen_equipped"], NO_EQUIPMENT)
+    """Equipamento de oxigênio equipado (ou pulmões se nenhum/não possuído)."""
+    return equipment_service.oxygen_for(player)
 
 
 def descent_speed(player: dict) -> float:
@@ -82,10 +82,11 @@ def start_dive(player: dict, notes: list) -> None:
         raise OxygenError("Descubra a Ilha dos 7 Abismos primeiro.")
     if player["dive"]["active"]:
         return
+    # O cilindro equipado precisa existir em oxygen_owned (não confia no perfil do cliente).
+    eq = equipment_service.require_oxygen(player)
     now = time.time()
     recover(player, now)
     player["dive"].update({"active": True, "depth": 0.0, "last_tick": now, "encounter": None})
-    eq = equipment(player)
     P.note(notes, "info", "Mergulho iniciado", f"Equipamento: {eq['name']} ({eq['capacity']} unidades). Planeje o retorno!")
 
 
@@ -107,29 +108,37 @@ def tick(player: dict, requested_depth: float, notes: list, world: dict) -> dict
     if not dive["active"]:
         recover(player, now)
         return {"died": False}
-    dt = min(30.0, max(0.0, now - dive["last_tick"]))
+    # O consumo usa o tempo REAL decorrido (não enviar ticks não economiza oxigênio).
+    # Já o deslocamento usa no máximo 30 s por tick para impedir teleporte de profundidade.
+    elapsed = max(0.0, now - dive["last_tick"])
+    move_dt = min(30.0, elapsed)
     dive["last_tick"] = now
     prev = dive["depth"]
-    max_change = descent_speed(player) * DESCENT_TOLERANCE * dt + 3
+    max_change = descent_speed(player) * DESCENT_TOLERANCE * move_dt + 3
     new_depth = max(0.0, min(MAX_DEPTH, max(prev - max_change, min(prev + max_change, requested_depth))))
     dive["depth"] = new_depth
     dive["max_depth"] = max(dive["max_depth"], new_depth)
 
+    # Se o jogador subir para fora do Abismo Final, o Leviatã escapa (evita lutar e fugir).
+    if dive.get("encounter") and new_depth < DEPTH_LAYERS[-1]["min"]:
+        dive["encounter"] = None
+        P.note(notes, "warning", "O Leviatã voltou para a escuridão", "Você deixou o Abismo Final e o encontro foi cancelado.")
+
     eq = equipment(player)
     ox = player["oxygen"]
     rate = CalculateOxygenConsumption((prev + new_depth) / 2, eq)
-    ox["value"] -= rate * dt
+    ox["value"] -= rate * elapsed
     if ox["value"] <= 0:
-        drowning_time = (-ox["value"] / rate) if rate > 0 else dt
+        drowning_time = (-ox["value"] / rate) if rate > 0 else elapsed
         ox["value"] = 0.0
-        ox["health"] -= DROWNING["damage_per_second"] * min(dt, drowning_time)
+        ox["health"] -= DROWNING["damage_per_second"] * min(elapsed, drowning_time)
     elif new_depth <= 0.5:
-        ox["value"] = min(eq["capacity"], ox["value"] + RECOVERY_RATE * dt)  # na superfície da cratera respira
+        ox["value"] = min(eq["capacity"], ox["value"] + RECOVERY_RATE * elapsed)  # na superfície da cratera respira
     ox["updated_at"] = now
 
     if new_depth > 0:
         layer = layer_for_depth(new_depth)
-        P.quest_notify(player, "survive", {"layer": layer["layer"], "amount": dt}, notes, world)
+        P.quest_notify(player, "survive", {"layer": layer["layer"], "amount": elapsed}, notes, world)
         for lyr in DEPTH_LAYERS:
             if lyr["layer"] <= layer["layer"] and lyr["layer"] not in player["layers_reached"]:
                 player["layers_reached"].append(lyr["layer"])

@@ -13,56 +13,64 @@ class PlayerReq(BaseModel):
 
 
 class PositionReq(PlayerReq):
-    x: float
-    z: float
+    x: float = Field(ge=-5000, le=5000, allow_inf_nan=False)
+    z: float = Field(ge=-5000, le=5000, allow_inf_nan=False)
 
 
 class ClueReq(PositionReq):
-    island_id: str
+    island_id: str = Field(min_length=1, max_length=64)
 
 
 class CastIdReq(PlayerReq):
-    cast_id: str
+    cast_id: str = Field(min_length=1, max_length=128)
+
+
+class MinigameTick(BaseModel):
+    t: float = Field(ge=0, allow_inf_nan=False)
+    bar: float = Field(ge=0, le=1, allow_inf_nan=False)
+    fish: float = Field(ge=0, le=1, allow_inf_nan=False)
+    progress: float = Field(ge=0, le=1, allow_inf_nan=False)
+    holding: bool
 
 
 class ResolveReq(CastIdReq):
-    success: bool
+    log: List[MinigameTick] = Field(default_factory=list)
 
 
 class SellReq(PlayerReq):
-    uids: Optional[List[str]] = None  # None = vender tudo
+    uids: Optional[List[str]] = Field(default=None, max_length=10000)  # None = vender tudo
 
 
 class BuyReq(PlayerReq):
-    category: str
-    item_id: str
-    qty: int = 1
+    category: str = Field(min_length=1, max_length=32)
+    item_id: str = Field(min_length=1, max_length=64)
+    qty: int = Field(default=1, ge=1, le=9999)
 
 
 class EquipReq(PlayerReq):
-    category: str
-    item_id: str
+    category: str = Field(min_length=1, max_length=32)
+    item_id: str = Field(min_length=1, max_length=64)
 
 
 class QuestReq(PlayerReq):
-    quest_id: str
+    quest_id: str = Field(min_length=1, max_length=64)
 
 
 class UidReq(PlayerReq):
-    uid: str
+    uid: str = Field(min_length=1, max_length=128)
 
 
 class BoatReq(PlayerReq):
-    boat_id: str
+    boat_id: str = Field(min_length=1, max_length=64)
 
 
 class DepthReq(PlayerReq):
-    depth: float = Field(ge=0, le=5000)
+    depth: float = Field(ge=0, le=5000, allow_inf_nan=False)
 
 
 class EncounterResolveReq(PlayerReq):
-    encounter_id: str
-    success: bool
+    encounter_id: str = Field(min_length=1, max_length=128)
+    log: List[MinigameTick] = Field(default_factory=list)
 
 
 # ------------------------- Respostas -------------------------

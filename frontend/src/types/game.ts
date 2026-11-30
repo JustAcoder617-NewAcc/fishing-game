@@ -91,6 +91,7 @@ export interface HookData {
   fish: { name: string; species_name: string; rarity: string; weight: number; mutation: string | null; mutation_color?: string | null; shape: string; colors: string[]; fish_id: string };
 }
 export interface ResolveData { caught: boolean; item: FishItem | null; xp_gained: number; new_species: boolean }
+export interface MinigameTick { t: number; bar: number; fish: number; progress: number; holding: boolean }
 export interface UraniumTotemData { totem: string; uranium_spent: number; uranium_left: number; totems: string[] }
 export interface RadiativoEventData { event: WorldEvent; event_ends_at: number; totem: string }
 export interface EncounterStartData { encounter_id: string; params: LeviathanConfig }

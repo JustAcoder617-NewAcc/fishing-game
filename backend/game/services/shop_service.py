@@ -13,7 +13,7 @@ from game.config.equipment_database import (
     ROD_BY_ID, BAIT_BY_ID, BOAT_BY_ID, DECOR_BY_ID, AQUARIUM_CAPACITY,
 )
 from game.config.oxygen_config import OXYGEN_BY_LEVEL, OXYGEN_EQUIPMENT
-from game.services import progression as P
+from game.services import equipment_service, progression as P
 
 
 class ShopError(Exception):
@@ -85,6 +85,8 @@ def buy(player: dict, category: str, item_id: str, qty: int, notes: list, world:
     qty = max(1, int(qty or 1))
     item, price, level, repeatable = _resolve(category, item_id)
     name = item["name"]
+    if not repeatable:
+        qty = 1  # desbloqueios permanentes nunca são comprados em lote
 
     if not repeatable and _owned(player, category, item):
         raise ShopError(f"Você já possui {name}.")
@@ -107,21 +109,13 @@ def buy(player: dict, category: str, item_id: str, qty: int, notes: list, world:
 def equip(player: dict, category: str, item_id: str, notes: list) -> dict:
     """Equipa vara, isca ou equipamento de oxigênio que o jogador já possua."""
     if category == "rod":
-        rod = ROD_BY_ID.get(item_id)
-        if not rod:
-            raise ShopError("Vara inexistente.")
-        if item_id not in player["rods_owned"]:
-            raise ShopError("Você ainda não possui esta vara.")
+        rod = equipment_service.rod_for(player, item_id)
         player["rod_equipped"] = item_id
         P.note(notes, "success", "Vara equipada", rod["name"])
         return {"category": "rod", "equipped": item_id}
 
     if category == "bait":
-        bait = BAIT_BY_ID.get(item_id)
-        if not bait:
-            raise ShopError("Isca inexistente.")
-        if player["baits"].get(item_id, 0) <= 0:
-            raise ShopError("Você não tem esta isca.")
+        bait = equipment_service.bait_for(player, item_id)
         player["bait_equipped"] = item_id
         P.note(notes, "success", "Isca equipada", bait["name"])
         return {"category": "bait", "equipped": item_id}

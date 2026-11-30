@@ -29,6 +29,8 @@ def _uranium_items(player: dict) -> list:
 
 def exchange_totem(player: dict, notes: list) -> dict:
     """Troca 5 Urânios Míticos pelo Totem da Radiação (uma única vez por jogador)."""
+    if "minas" not in player.get("discovered_islands", []):
+        raise UraniumError("Descubra as Minas de Poder antes de negociar com o minerador radioativo.")
     if TOTEM_ID in player["totems"]:
         raise UraniumError("Você já possui o Totem da Radiação.")
     uranium = _uranium_items(player)
