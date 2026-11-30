@@ -1,0 +1,295 @@
+{
+  "project_name": "AS SEIS ILHAS",
+  "app_type": "3d_experience game HUD (UI overlay on WebGL Three.js canvas)",
+  "language": "pt-BR",
+  "theme_strategy": "dark-immersive (Glassmorphism & Game HUD overlays over 3D rendered ocean/islands)",
+  "typography": {
+    "font_family_heading": "Outfit, 'Outfit Variable', sans-serif",
+    "font_family_body": "DM Sans, 'DM Sans Variable', sans-serif",
+    "font_family_mono": "Geist Mono, 'Geist Mono Variable', monospace",
+    "css_import_statement": "@import \"@fontsource-variable/outfit\";\n@import \"@fontsource-variable/dm-sans\";\n@import \"@fontsource-variable/geist-mono\";",
+    "scale_px": {
+      "display": 56,
+      "h1": 40,
+      "h2": 28,
+      "h3": 20,
+      "body": 16,
+      "caption": 14
+    },
+    "letter_spacing": {
+      "headings": "tracking-tight",
+      "labels": "tracking-widest uppercase text-xs font-bold",
+      "mono_numbers": "font-mono tracking-normal"
+    }
+  },
+  "colors": {
+    "surfaces": [
+      {
+        "name": "hud_glass_overlay",
+        "kind": "glass",
+        "contrast_against": "#0A1118",
+        "guarantee": "backdrop-blur-xl bg-slate-950/75 border border-cyan-500/20 shadow-2xl shadow-cyan-950/40",
+        "on_bg": "#F8FAFC",
+        "on_bg_muted": "#94A3B8",
+        "roles": {
+          "currency": "#FACC15",
+          "xp": "#38BDF8",
+          "oxygen_safe": "#38BDF8",
+          "oxygen_warning": "#F59E0B",
+          "oxygen_danger": "#EF4444",
+          "success": "#10B981",
+          "error": "#F43F5E"
+        }
+      },
+      {
+        "name": "modal_panel",
+        "kind": "glass",
+        "contrast_against": "#070D14",
+        "guarantee": "backdrop-blur-2xl bg-[#090F17]/90 border border-slate-700/60 shadow-[0_16px_40px_rgba(0,0,0,0.7)]",
+        "on_bg": "#FFFFFF",
+        "on_bg_muted": "#A1A1AA",
+        "roles": {
+          "active_tab": "#38BDF8",
+          "border_glow": "rgba(56, 189, 248, 0.4)",
+          "danger": "#F43F5E"
+        }
+      },
+      {
+        "name": "inventory_card",
+        "kind": "solid",
+        "bg": "#111B27",
+        "on_bg": "#F1F5F9",
+        "on_bg_muted": "#64748B",
+        "roles": {
+          "item_price": "#FBBF24",
+          "item_weight": "#94A3B8"
+        }
+      },
+      {
+        "name": "minigame_canvas_panel",
+        "kind": "glass",
+        "contrast_against": "#04070A",
+        "guarantee": "backdrop-blur-xl bg-black/80 border-2 border-cyan-400/40 rounded-2xl",
+        "on_bg": "#FFFFFF",
+        "on_bg_muted": "#E2E8F0"
+      },
+      {
+        "name": "island_banner",
+        "kind": "glass",
+        "contrast_against": "#030608",
+        "guarantee": "backdrop-blur-2xl bg-gradient-to-r from-slate-950/90 via-slate-900/95 to-slate-950/90 border-y border-amber-400/50",
+        "on_bg": "#FEF08A",
+        "on_bg_muted": "#E2E8F0"
+      }
+    ],
+    "accent": "#0284C7",
+    "on_accent": "#FFFFFF",
+    "rarities": {
+      "comum": {
+        "label": "Comum",
+        "color": "#94A3B8",
+        "bg_badge": "#1E293B",
+        "border": "#475569"
+      },
+      "incomum": {
+        "label": "Incomum",
+        "color": "#22C55E",
+        "bg_badge": "#052E16",
+        "border": "#15803D"
+      },
+      "raro": {
+        "label": "Raro",
+        "color": "#0EA5E9",
+        "bg_badge": "#082F49",
+        "border": "#0284C7"
+      },
+      "epico": {
+        "label": "Épico",
+        "color": "#A855F7",
+        "bg_badge": "#3B0764",
+        "border": "#7E22CE"
+      },
+      "lendario": {
+        "label": "Lendário",
+        "color": "#F59E0B",
+        "bg_badge": "#451A03",
+        "border": "#D97706"
+      },
+      "mitico": {
+        "label": "Mítico",
+        "color": "#EC4899",
+        "bg_badge": "#500724",
+        "border": "#BE185D"
+      },
+      "secreto": {
+        "label": "Secreto",
+        "color": "#F43F5E",
+        "bg_badge": "#4C0519",
+        "border": "#E11D48",
+        "glow": "0 0 16px rgba(244,63,94,0.6)"
+      }
+    },
+    "mutations": {
+      "dourado": {
+        "name": "Dourado",
+        "island": "Ilha-da-Amizade",
+        "badge_color": "#FBBF24",
+        "multiplier": "2.0x",
+        "particle": "#FDE047"
+      },
+      "tecnologico": {
+        "name": "Tecnológico",
+        "island": "Ilha da Ciência",
+        "badge_color": "#06B6D4",
+        "multiplier": "2.5x",
+        "particle": "#67E8F9"
+      },
+      "abissal": {
+        "name": "Abissal",
+        "island": "Ilha dos 7 Abismos",
+        "badge_color": "#6366F1",
+        "multiplier": "4.0x",
+        "particle": "#818CF8"
+      },
+      "minerio_de_poder": {
+        "name": "Minério de Poder",
+        "island": "Minas de Poder",
+        "badge_color": "#EC4899",
+        "multiplier": "3.0x",
+        "particle": "#F472B6"
+      },
+      "celestial": {
+        "name": "Celestial",
+        "island": "Torre da Visão",
+        "badge_color": "#F43F5E",
+        "multiplier": "5.0x",
+        "particle": "#FDA4AF"
+      },
+      "selvagem": {
+        "name": "Selvagem",
+        "island": "Florestas-Equatoriais",
+        "badge_color": "#10B981",
+        "multiplier": "2.2x",
+        "particle": "#34D399"
+      }
+    },
+    "islands": [
+      {
+        "id": "ilha_amizade",
+        "name": "Ilha-da-Amizade",
+        "theme": "Tutorial & Tropical",
+        "accent": "#F59E0B",
+        "ambient_light": "#FFF7ED",
+        "water_tint": "#0284C7",
+        "depth": "0 - 15m"
+      },
+      {
+        "id": "ilha_ciencia",
+        "name": "Ilha da Ciência",
+        "theme": "Futurista & High-Tech",
+        "accent": "#06B6D4",
+        "ambient_light": "#ECFEFF",
+        "water_tint": "#0891B2",
+        "depth": "10 - 40m"
+      },
+      {
+        "id": "ilha_7_abismos",
+        "name": "Ilha dos 7 Abismos",
+        "theme": "Cratera Sombria & 7 Camadas",
+        "accent": "#6366F1",
+        "ambient_light": "#0F172A",
+        "water_tint": "#030712",
+        "depth": "50 - 300m"
+      },
+      {
+        "id": "minas_poder",
+        "name": "Minas de Poder",
+        "theme": "Industrial & Cristais de Energia",
+        "accent": "#D946EF",
+        "ambient_light": "#2E1065",
+        "water_tint": "#701A75",
+        "depth": "20 - 70m"
+      },
+      {
+        "id": "torre_visao",
+        "name": "Torre da Visão",
+        "theme": "Celestial & Nuvens Flutuantes",
+        "accent": "#E11D48",
+        "ambient_light": "#FFF1F2",
+        "water_tint": "#38BDF8",
+        "depth": "0 - 500m (Altitude)"
+      },
+      {
+        "id": "florestas_equatoriais",
+        "name": "Florestas-Equatoriais",
+        "theme": "Selva Ancestral & Pântanos",
+        "accent": "#10B981",
+        "ambient_light": "#022C22",
+        "water_tint": "#064E3B",
+        "depth": "5 - 35m"
+      }
+    ]
+  },
+  "entry_surfaces": {
+    "/": "Full viewport 3D WebGL ocean/island scene with HUD overlay: top player status, bottom-center hotbar actions, bottom-left oxygen meter, top-right mini-map & quest tracker"
+  },
+  "ui_architecture": {
+    "hud_layout": {
+      "top_bar": {
+        "left": "Player Level (XP bar, Level badge), Currency (PR - Peixes Reais), Diamonds/Gems",
+        "center": "Current Island / Location indicator with depth gauge & weather tag",
+        "right": "World Events ticker, Day/Night & Weather status, Audio/Settings toggle"
+      },
+      "bottom_center_hotbar": {
+        "items": [
+          {"id": "cast_rod", "label": "Lançar Vara", "hotkey": "Espaço / Click", "icon": "Anchor"},
+          {"id": "inventory", "label": "Inventário", "hotkey": "I", "icon": "Package"},
+          {"id": "bestiary", "label": "Bestiário (6 Ilhas)", "hotkey": "B", "icon": "BookOpen"},
+          {"id": "quests", "label": "Missões", "hotkey": "M", "icon": "Compass"},
+          {"id": "aquarium", "label": "Aquário Pessoal", "hotkey": "K", "icon": "Fish"},
+          {"id": "shop", "label": "Lojas & NPCs", "hotkey": "L", "icon": "Store"}
+        ]
+      },
+      "left_hud": {
+        "oxygen_gauge": "Vertical/Curved multi-tier gauge with Fibonacci gear ranks, depth in meters, drowning vignette indicator"
+      },
+      "right_hud": {
+        "active_quests": "Compact collapsible quest tracker widget with progress bars (e.g. 2/5 Peixes Abissais)"
+      }
+    },
+    "fishing_minigame_mechanic": {
+      "type": "Horizontal bar tension control (Inspired by Fisch)",
+      "components": {
+        "container": "Horizontal curved HUD panel over lower 3rd of screen",
+        "target_fish_marker": "Fish marker (haste) oscillates dynamically with random darting patterns & acceleration",
+        "player_catch_bar": "White glowing bar (width scaled by Rod 'Domínio' attribute). Moves right on hold mouse/key, drifts left with dampening on release",
+        "tension_indicator": "Zone colors: Green (inside catch bar) -> Yellow -> Red (too much strain)",
+        "progress_bar": "0 to 100% progress. Fills up when fish is inside catch bar, drains when outside. At 100%, fish caught!"
+      }
+    },
+    "leviathan_boss_encounter": {
+      "trigger": "Abyssal depth trigger or World Event alert (Rugido do Leviatã)",
+      "mechanics": "Phase-based intense struggle with quick-time directional pulls (QTE), surging dark waves, red storm lightning, and high reward Secreto catches."
+    }
+  },
+  "motion": {
+    "page_transitions": "Fade-in and subtle zoom into 3D world",
+    "modals": "Scale up with spring physics (transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s ease)",
+    "hud_elements": "Floating micro-sway with CSS keyframes to mimic boat/ocean buoyancy",
+    "notifications": "Slide-in from top with particle burst for 'ILHA DESCOBERTA!' and 'NOVO PEIXE REGISTRADO!'",
+    "drowning_effects": "Pulsing red vignette, peripheral radial blur (backdrop-blur-sm), rhythmic bass heartbeat pulse"
+  },
+  "accessibility": {
+    "color_contrast": "All text on glass HUD panels maintains at least 4.5:1 ratio against darkened background scrims",
+    "screen_reader_labels": "All icons, gauges, and hotbar slots include aria-label and accessible descriptions",
+    "keyboard_controls": "Full keyboard accessibility: [Space] to Cast/Reel, [I] Inventory, [B] Bestiary, [M] Quests, [E] Interact NPC, [Esc] Close Modals, [Arrow Keys/WASD] Boat & Player navigation",
+    "data_testid_convention": "All actionable controls and key information metrics contain data-testid in kebab-case (e.g. data-testid='hud-player-currency', data-testid='inventory-modal-close', data-testid='minigame-cast-button')"
+  },
+  "instructions_to_main_agent": [
+    "1. Build a rich, playable, visually stunning 3D WebGL fishing game experience using Three.js (or React Three Fiber / standard Three.js canvas in React).",
+    "2. Render an open world sea with water shader/plane, 6 visually distinct islands (Tropical palm trees for Amizade, Neon tech towers for Ciência, Dark gaping crater for 7 Abismos, Crystal glowing mines for Poder, Sky floating clouds & golden tower for Visão, Dense jungle flora for Florestas), moving boats, day/night cycle, atmospheric fog, and swimming fish schools.",
+    "3. Implement full interaction system: Rod casting with charge meter, realistic horizontal-bar fishing minigame with fish AI tension, catch celebration modal with fish 3D inspection/stat cards, Bestiary book with 6 island tabs and discovery silhouettes, Inventory management with sell prices, NPC Vendor shop & Boat Architect dealership, 7-tier Oxygen gear shop with Fibonacci pricing (100, 200, 300, 500, 800, 1300, 2100 PR), Quest system with claimable XP/rewards, and Personal Aquarium viewer.",
+    "4. Add dramatic sound effects / audio synthesis (ocean ambient, casting whoosh, splash, bite bell, minigame tension beep, victory fanfare, underwater muffled heartbeat) using Web Audio API.",
+    "5. Ensure seamless responsive HUD on desktop and mobile touch controls, with all required data-testid attributes for testing."
+  ]
+}
